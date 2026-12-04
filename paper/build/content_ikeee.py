@@ -1,4 +1,4 @@
-# Paper content for the IEIE (대한전자공학회) template, restructured from draft v2.
+# Paper content for the 한국전기전자학회 (KIEEE) journal template, restructured from draft v2.
 # Result numbers are the same as draft v2 (expected_values.py via content_v2.json).
 import os
 
@@ -174,6 +174,14 @@ TAB_RELATED_ROWS = [
     ["This paper", "O", "O", "O", "O"],
 ]
 
+TAB_COMPARE_ROWS = [
+    ["Readout", "ECE, FP32", "Δr, w4a8", "Δr, w4a4"],
+    ["MSP", "71.8", "+14.8", "+27.6"],
+    ["Temp. scaling{guo}", "3.6", "+9.6", "+19.3"],
+    ["pNorm{cattelan}", "-", "+2.0", "+5.0"],
+    ["Std. (this paper)", "1.4", "+2.1", "+5.2"],
+]
+
 H, S, P = "head", "sub", "p"
 
 
@@ -297,7 +305,7 @@ BODY = [
         "양자화, 확신도, 전송 판단을 함께 다룬 연구는 저자들이 조사한 범위에서 확인하지 못하였다. 본 논문은 네 요소를 "
         "하나의 실험 구성에서 함께 분석한다는 점에서 기존 연구와 구별된다.",
     ),
-    ("table1",),
+    ("ctable", "related", "Main focus of related studies", "관련 연구의 주요 분석 대상", TAB_RELATED_ROWS, [1722, 600, 700, 800, 600]),
     (H, "Ⅲ. 분석 방법"),
     (S, "1. 전체 구성"),
     (
@@ -649,7 +657,21 @@ BODY = [
         "Reliability diagrams of Z-KD by readout",
         "Z-KD의 판독 방식별 신뢰도 곡선",
     ),
-    (S, "8. 종합 고찰"),
+    (S, "8. 기존 방법과의 비교"),
+    (P, "{tab:compare}은 Z-score 증류 학생에 기존 판독 방식과 본 논문의 표준화 판독을 적용한 결과를 정리한 것이다. "
+        "기존 연구와 비교하여 본 논문이 바꾼 점은 두 가지이다. 첫째, 확신도를 softmax 확률이나 온도 보정 확률로 읽는 "
+        "대신, 학습에서 쓴 표준화를 추론에도 그대로 적용하여 읽는다. 둘째, 확신도의 품질을 32비트 모델에서만 평가하지 "
+        "않고, 32비트에서 정한 임계값을 양자화 모델에 재사용하는 배포 조건에서 평가한다."),
+    ("ctable", "compare", "Comparison of readouts for the Z-KD student (QAT, r*=20%)",
+     "Z-KD 학생에 대한 판독 방식 비교 (QAT, r*=20%)", TAB_COMPARE_ROWS, [1500, 900, 1000, 1022]),
+    (P, "그 결과 표준화 판독은 널리 쓰이는 온도 보정{guo}보다 32비트 ECE를 3.6%에서 1.4%로 낮추었고, 전송 비율 편차를 "
+        "w4a8에서 9.6%p에서 2.1%p로, w4a4에서 19.3%p에서 5.2%p로 줄였다. 로짓 정규화의 p를 보정용 데이터에서 고르는 "
+        "pNorm{cattelan}은 표준화 판독과 비슷한 편차(2.0%p, 5.0%p)를 보였다. 표준화 판독은 p를 고르는 단계 없이 학습 때 "
+        "쓴 연산을 그대로 재사용하므로, 기기에 추가되는 계산이 학습 과정과 일치한다는 장점이 있다. 한편 Z-score 증류 "
+        "학생은 표준 증류 학생보다 32비트 정확도가 3.3%p 높았고, 임계값을 다시 정한 경우의 시스템 정확도도 모든 비트 "
+        "구성에서 가장 높았다({tab:refit}). 즉 본 논문의 판독 방식을 함께 쓰면 Z-score 증류의 정확도 이득을 유지하면서 "
+        "압축 후 전송 비율도 목표 가까이 지킬 수 있다."),
+    (S, "9. 종합 고찰"),
     (
         P,
         "실험 결과를 종합하면, Z-score 증류 학생은 32비트와 양자화 구성 모두에서 정확도와 정답 구분력이 가장 높았지만, "
@@ -724,8 +746,8 @@ AUTHORS = [  # Korean name, English name
 AFFIL = (
     "* Undergraduate Student, Dept. of Computer Engineering, Hanbat National University"
 )
-# The e-mail is kept out of the public repository: set IEIE_CORRESP_EMAIL when building the submission copy.
-_MAIL = os.environ.get("IEIE_CORRESP_EMAIL", "")
+# The e-mail is kept out of the public repository: set IKEEE_CORRESP_EMAIL when building the submission copy.
+_MAIL = os.environ.get("IKEEE_CORRESP_EMAIL", "")
 CORRESP = "Hyeonseok Jang(E-mail：%s)" % _MAIL if _MAIL else "Hyeonseok Jang"
 BIOS = [
     (
