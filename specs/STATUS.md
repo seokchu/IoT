@@ -22,3 +22,4 @@
 - 2026-11-27: 연구 설계(RESEARCH_DESIGN.md) 작성, 명세서 001~003 개정. 이전판은 _old_2026-11-26/. 사용자 승인 전이며 실험은 시작하지 않았다.
 - 2026-11-27: 논문 초안 v1 작성(paper/build/draft_v1.docx, 조립 스크립트 build_v1.py). 결과 문장은 가정이며 노란색 표시, 수치는 비어 있다. 실험은 하지 않았다.
 - 2026-11-28: 초안 v2 작성(paper/build/draft_v2.docx). 결과 수치·표·그래프는 예상값(paper/build/expected_values.py), 실측 아님. 실험 전이며 v1은 그대로 둔다.
+- 2026-12-04: 대한전자공학회(IEIE) 양식 초안 작성(paper/build/draft_ieie.hwpx, 조립 스크립트 build_ieie_hwpx.py, 본문 content_ieie.py). 샘플 논문 구조(관련 연구/분석 방법/실험 결과 및 고찰/결론)로 재구성. 수치는 v2와 같은 예상값이며 형광펜·워터마크·예상값 표기는 제거. 워터마크 없는 그림은 figures/clean/. 한글에서 렌더링 확인 전.

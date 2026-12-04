@@ -1,0 +1,1143 @@
+{
+ "title_ko": "Z-score 로짓 표준화 증류 모델의 양자화 후 신뢰도 보정과 협력 추론 전송 판단 분석",
+ "title_en": "Calibration and Offloading Decisions of Quantized Students Distilled with Z-score Logit Standardization",
+ "abs_ko": "Z-score 로짓 표준화 지식 증류는 학생 모델의 정확도를 높이지만, 증류 손실이 학생 로짓의 크기를 제약하지 않는다. 본 논문은 이 성질이 확신도에 미치는 영향을 분석하고, 학생 모델을 8비트와 4비트로 양자화할 때의 보정과 협력 추론의 전송 판단을 평가하며, 로짓을 표준화하여 확신도를 읽는 방식을 비교한다. CIFAR-100에서 이 학생은 정확도가 76.6%로 표준 증류보다 3.3%p 높았으나 평균 확신도는 4.8%에 그쳤다. 32비트의 전송 임계값을 4비트 가중치 모델에 재사용하면 전송 비율이 온도 보정 판독에서 9.6%p, 표준화 판독에서 2.1%p 벗어났다.",
+ "abs_en": "Z-score logit standardization improves the accuracy of distilled students, but its distillation loss does not constrain the scale of the student logits. This paper analyzes the effect of this property on confidence, evaluates calibration and offloading decisions of the student quantized to 8 and 4 bits, and compares a readout that standardizes the logits before computing confidence. On CIFAR-100, the student reaches 76.6% accuracy, 3.3 points above standard distillation, but its mean confidence is only 4.8%. Reusing the full-precision offloading threshold with 4-bit weights shifts the offloading ratio by 9.6 points with temperature scaling and 2.1 points with the standardized readout.",
+ "key_ko": "지식 증류, 로짓 표준화, 양자화, 신뢰도 보정, 협력 추론",
+ "key_en": "Knowledge Distillation, Logit Standardization, Quantization, Confidence Calibration, Collaborative Inference",
+ "body": [
+  {
+   "kind": "head",
+   "text": "Ⅰ. 서  론"
+  },
+  {
+   "kind": "p",
+   "text": "사물인터넷(IoT) 말단 기기에서 신경망 추론을 직접 수행하면 응답 지연과 데이터 전송량을 줄일 수 있다. 그러나 마이크로컨트롤러와 같은 말단 기기는 메모리와 연산 자원이 휴대 기기보다 훨씬 작다[1]. 무선 통신 분야에서도 심층 신경망을 자원이 제한된 장치에 배치하기 위한 모델 압축이 중요한 과제로 다루어지고 있다[2]."
+  },
+  {
+   "kind": "p",
+   "text": "대표적인 경량화 방법은 지식 증류와 양자화이다. 지식 증류는 큰 교사 모델의 출력을 이용해 작은 학생 모델을 학습하는 방법이고[3], 양자화는 가중치와 활성값을 적은 비트의 정수로 표현하는 방법이다[4]. 8비트 양자화는 학습 후 적용하는 것만으로도 32비트에 가까운 정확도를 얻는 경우가 많고, 더 낮은 비트에서는 양자화 오차를 반영한 미세 학습이 도움이 된다[5]."
+  },
+  {
+   "kind": "p",
+   "text": "경량 모델의 정확도 한계는 협력 추론으로 보완할 수 있다. 조기 종료 신경망과 기기-엣지-클라우드 분산 신경망은 확신할 수 있는 입력은 앞단에서 처리하고 나머지만 더 큰 연산 자원으로 넘긴다[6,7]. 국내에서도 신뢰도 임계값을 이용한 협력 추론과 자원 최적화 연구가 발표되었다[8,9]. 이러한 구조에서 확신도는 분류 결과의 부가 정보가 아니라 전송 여부를 정하는 값이다."
+  },
+  {
+   "kind": "p",
+   "text": "그런데 현대 신경망의 확신도는 실제 정확도와 어긋나기 쉽고[10], 이 어긋남은 전송 판단에 영향을 준다[11]. 양자화 비트가 낮아지면 보정이 나빠지고[12], 확신도가 낮은 예측일수록 양자화 후 바뀌기 쉽다는 보고도 있다[13]."
+  },
+  {
+   "kind": "p",
+   "text": "Z-score 로짓 표준화 지식 증류(Z-score KD)는 교사와 학생의 로짓을 샘플마다 표준화한 뒤 비교하여 증류 성능을 높인다[14]. 그러나 표준화한 값은 로짓에 양수를 곱하거나 상수를 더해도 변하지 않는다. 따라서 증류 손실은 확신도를 좌우하는 로짓의 크기를 직접 정하지 않는다. 저자들이 조사한 범위에서는 이렇게 학습한 학생의 확신도를 양자화 전후로 분석하고 협력 추론의 전송 판단과 연결한 연구를 확인하지 못하였다."
+  },
+  {
+   "kind": "p",
+   "text": "본 논문의 질문은 세 가지이다. 첫째, Z-score 증류 학생의 확신도는 표준 증류 학생과 어떻게 다르며 그 원인은 무엇인가. 둘째, 8비트와 4비트 양자화는 이 확신도를 어떻게 바꾸는가. 셋째, 32비트에서 정한 전송 임계값을 양자화 모델에 계속 쓸 수 있는가."
+  },
+  {
+   "kind": "p",
+   "text": "기여는 다음과 같다. 첫째, 증류 손실의 크기 불변성 때문에 로짓 크기 방향의 기울기가 정답 손실에서만 나온다는 것을 보이고, 정답 손실 가중치를 조절하는 실험으로 확인한다. 둘째, Z-score 증류 학생의 보정과 정답 구분력을 학습 후 양자화와 양자화 인식 학습에서 측정한다. 셋째, 로짓 표준화 판독이 전송 임계값의 재사용에 미치는 영향을 비교하고, 이 효과가 Z-score 증류 학생에서 특히 큰지를 대조 모델과 함께 확인한다. 표준화 판독 자체는 기존의 로짓 정규화 확신도[15]와 같은 계산이며, 새로운 추정기를 제안하지 않는다."
+  },
+  {
+   "kind": "p",
+   "text": "논문의 구성은 다음과 같다. Ⅱ장은 관련 연구와 분석 방법을, Ⅲ장은 실험 결과를, Ⅳ장은 결론을 제시한다."
+  },
+  {
+   "kind": "head",
+   "text": "Ⅱ. 본  론"
+  },
+  {
+   "kind": "sub",
+   "text": "2.1 관련 연구"
+  },
+  {
+   "kind": "p",
+   "text": "지식 증류는 교사의 확률 분포를 학생의 학습 목표로 사용한다[3]. 로짓 기반 방법은 정답 클래스와 나머지 클래스의 손실을 분리하거나[16] 로짓을 표준화하여[14] 성능을 높여 왔다. 한편 학생이 교사의 분포를 충실히 따르지 않는 경우가 많다는 분석이 있다[17]. 확신도 측면에서는 교사의 보정 상태가 증류 성능에 영향을 주고[18], 로짓을 보정하여 증류하면 보정 오차가 줄었다는 보고가 있다[19]. 대규모 비교에서는 증류 계열의 학습이 불확실성 추정에 유리하다고 보고되었다[20]."
+  },
+  {
+   "kind": "p",
+   "text": "양자화는 정수 연산 추론[4]과 학습 후 양자화, 양자화 인식 학습으로 정리되어 있다[5]. 증류와 양자화 인식 학습을 결합한 방법도 제안되었다[21]. 국내에서는 가중치 정규화 기반의 학습 후 양자화[22]와 혼합 정밀도 양자화[23] 연구가 있다."
+  },
+  {
+   "kind": "p",
+   "text": "확신도 보정에는 온도 보정이 널리 쓰인다[10]. 학습 중 로짓의 크기를 고정하면 과신이 완화되고[24], 추론 후 로짓을 p-노름으로 정규화하면 틀린 예측을 거르는 성능이 개선되는 경우가 있다[15]. 레이블 평활화가 이 성능을 해치며 로짓 정규화로 회복된다는 분석도 있다[25]. 보정 오차가 작아져도 맞은 예측과 틀린 예측의 구분은 나아지지 않을 수 있다[26]."
+  },
+  {
+   "kind": "p",
+   "text": "표 1은 관련 연구의 주요 분석 대상을 정리한 것이다. 각 요소는 연구되었으나, Z-score 증류, 양자화, 확신도, 전송 판단을 함께 다룬 연구는 저자들이 조사한 범위에서 확인하지 못하였다."
+  },
+  {
+   "kind": "table",
+   "ko": "관련 연구의 주요 분석 대상",
+   "en": "Main focus of related studies",
+   "rows": [
+    [
+     "Study",
+     "KD",
+     "Quant.",
+     "Conf.",
+     "Offload"
+    ],
+    [
+     "Sun et al.[14]",
+     "O",
+     "-",
+     "-",
+     "-"
+    ],
+    [
+     "Kim et al.[21]",
+     "O",
+     "O",
+     "-",
+     "-"
+    ],
+    [
+     "Kuang and Wong[12]",
+     "-",
+     "O",
+     "O",
+     "-"
+    ],
+    [
+     "Cattelan and Silva[15]",
+     "-",
+     "-",
+     "O",
+     "-"
+    ],
+    [
+     "Pacheco et al.[11]",
+     "-",
+     "-",
+     "O",
+     "O"
+    ],
+    [
+     "Choi[8]",
+     "-",
+     "-",
+     "O",
+     "O"
+    ],
+    [
+     "This paper",
+     "O",
+     "O",
+     "O",
+     "O"
+    ]
+   ],
+   "widths": [
+    1722,
+    600,
+    700,
+    800,
+    600
+   ]
+  },
+  {
+   "kind": "sub",
+   "text": "2.2 지식 증류"
+  },
+  {
+   "kind": "p",
+   "text": "클래스 수가 C이고 로짓이 z일 때, 온도 T의 softmax 확률은 식 (1)과 같다."
+  },
+  {
+   "kind": "eq",
+   "latex": "p_{k}(\\mathbf{z},T)=\\frac{\\exp(z_{k}/T)}{\\sum_{j=1}^{C}\\exp(z_{j}/T)}"
+  },
+  {
+   "kind": "p",
+   "text": "정답 클래스가 y일 때 교차 엔트로피 손실은 식 (2)이다."
+  },
+  {
+   "kind": "eq",
+   "latex": "L_{\\operatorname{CE}}=-\\log p_{y}(\\mathbf{z}^{s},1)"
+  },
+  {
+   "kind": "p",
+   "text": "표준 지식 증류는 같은 온도를 적용한 교사 분포와 학생 분포의 KL 발산을 최소화한다[3]."
+  },
+  {
+   "kind": "eq",
+   "latex": "L_{\\operatorname{KD}}=T^{2}\\,\\operatorname{KL}\\left(\\mathbf{p}(\\mathbf{z}^{t},T)\\,\\Vert\\,\\mathbf{p}(\\mathbf{z}^{s},T)\\right)"
+  },
+  {
+   "kind": "eq",
+   "latex": "\\operatorname{KL}(\\mathbf{P}\\Vert\\mathbf{Q})=\\sum_{k=1}^{C}P_{k}\\log\\frac{P_{k}}{Q_{k}}"
+  },
+  {
+   "kind": "sub",
+   "text": "2.3 Z-score 로짓 표준화"
+  },
+  {
+   "kind": "p",
+   "text": "Z-score KD는 로짓의 평균과 표준편차를 식 (5)와 같이 샘플마다 구한다[14]."
+  },
+  {
+   "kind": "eq",
+   "latex": "\\mu=\\frac{1}{C}\\sum_{k}z_{k},\\;\\;\\sigma^{2}=\\frac{1}{C-1}\\sum_{k}(z_{k}-\\mu)^{2}"
+  },
+  {
+   "kind": "p",
+   "text": "표준화 연산 Z는 식 (6)이고, 전체 손실은 식 (7)과 같다. 여기서 α와 β는 가중치, τ는 base temperature이며, P와 Q는 각각 교사와 학생의 표준화 로짓에 온도 τ를 적용한 확률이다."
+  },
+  {
+   "kind": "eq",
+   "latex": "Z(\\mathbf{z})=(\\mathbf{z}-\\mu\\mathbf{1})/\\sigma"
+  },
+  {
+   "kind": "eq",
+   "latex": "L=\\alpha L_{\\operatorname{CE}}+\\beta\\,\\tau^{2}\\,\\operatorname{KL}(\\mathbf{P}\\Vert\\mathbf{Q})"
+  },
+  {
+   "kind": "sub",
+   "text": "2.4 크기 불변성과 로짓 기울기"
+  },
+  {
+   "kind": "p",
+   "text": "임의의 양수 a와 실수 b에 대해 식 (8)이 성립한다."
+  },
+  {
+   "kind": "eq",
+   "latex": "Z(a\\mathbf{z}+b\\mathbf{1})=Z(\\mathbf{z}),\\quad a>0"
+  },
+  {
+   "kind": "p",
+   "text": "따라서 식 (7)의 증류 항을 g(z)라 하면 g(az+b1)=g(z)이다. 이 식의 양변을 a=1에서 a로, b=0에서 b로 미분하면 식 (9)를 얻는다. 즉 증류 항의 기울기는 로짓 벡터와 상수 벡터에 모두 직교한다."
+  },
+  {
+   "kind": "eq",
+   "latex": "\\nabla_{\\mathbf{z}}g^{\\top}\\mathbf{z}=0,\\quad\\nabla_{\\mathbf{z}}g^{\\top}\\mathbf{1}=0"
+  },
+  {
+   "kind": "p",
+   "text": "정답 손실의 기울기는 p(z,1)에서 정답 원-핫 벡터를 뺀 것이므로, 전체 손실 기울기의 로짓 방향 성분은 식 (10)과 같이 정답 손실에서만 나온다."
+  },
+  {
+   "kind": "eq",
+   "latex": "\\nabla_{\\mathbf{z}}L^{\\top}\\mathbf{z}=\\alpha\\left(\\sum_{k}p_{k}(\\mathbf{z},1)\\,z_{k}-z_{y}\\right)"
+  },
+  {
+   "kind": "p",
+   "text": "정답 로짓이 확률 가중 평균보다 크면 식 (10)은 음수이므로 경사 하강은 로짓을 키우며, 그 세기는 α에 비례한다. 반대 방향으로는 가중치 감쇠가 작용한다. 여기까지는 수식에서 따라 나온다. 본 논문의 가설은 다음과 같다. α가 작으면 로짓이 작게 남아 확신도가 정확도와 크게 어긋나며, 크기를 제거하고 읽는 확신도는 양자화에 따른 변화에 덜 민감하다. 이 가설은 정답 손실 가중치를 바꾸는 실험으로 확인한다."
+  },
+  {
+   "kind": "sub",
+   "text": "2.5 양자화"
+  },
+  {
+   "kind": "p",
+   "text": "활성값은 텐서별 비대칭 양자화를 사용한다. 비트 수가 b일 때 간격 s와 영점 p는 식 (11), 양자화 후 복원한 값은 식 (12)이다[4]."
+  },
+  {
+   "kind": "eq",
+   "latex": "s=\\frac{x_{\\max}-x_{\\min}}{2^{b}-1},\\quad p=\\left\\lfloor-x_{\\min}/s\\right\\rceil"
+  },
+  {
+   "kind": "eq",
+   "latex": "\\hat{x}=s\\left(\\operatorname{clip}(\\left\\lfloor x/s\\right\\rceil+p,\\,0,\\,2^{b}-1)-p\\right)"
+  },
+  {
+   "kind": "p",
+   "text": "가중치는 채널 c마다 대칭 양자화한다. q는 2의 (b−1)제곱에서 1을 뺀 값이다."
+  },
+  {
+   "kind": "eq",
+   "latex": "s_{c}=\\max\\,|\\mathbf{w}_{c}|/q,\\quad q=2^{b-1}-1"
+  },
+  {
+   "kind": "eq",
+   "latex": "\\hat{\\mathbf{w}}_{c}=s_{c}\\,\\operatorname{clip}\\left(\\left\\lfloor\\mathbf{w}_{c}/s_{c}\\right\\rceil,-q,q\\right)"
+  },
+  {
+   "kind": "p",
+   "text": "학습 후 양자화(PTQ)는 학습이 끝난 모델에 식 (11)-(14)를 적용한다. 양자화 인식 학습(QAT)은 순전파에서 이를 흉내 내고, 역전파에서는 반올림을 건너뛰는 식 (15)의 근사를 사용한다. 1[·]은 지시 함수이다."
+  },
+  {
+   "kind": "eq",
+   "latex": "\\frac{\\partial\\hat{x}}{\\partial x}\\approx\\mathbb{1}\\left[x_{\\min}\\leq x\\leq x_{\\max}\\right]"
+  },
+  {
+   "kind": "p",
+   "text": "비트 구성은 가중치(w)와 활성값(a)의 비트 수에 따라 w8a8, w4a8, w4a4로 표기한다. 첫 층, 마지막 층, 출력 로짓은 8비트로 두고 배치 정규화 계수는 32비트로 둔다."
+  },
+  {
+   "kind": "sub",
+   "text": "2.6 확신도 판독 방식"
+  },
+  {
+   "kind": "p",
+   "text": "기본 판독(MSP)은 식 (16)과 같이 softmax 확률의 최댓값을 쓴다. 온도 보정(MSP+TS)은 식 (17)과 같이 보정용 데이터의 음의 로그 가능도가 최소가 되는 온도를 구하여 적용한다[10]."
+  },
+  {
+   "kind": "eq",
+   "latex": "c_{\\operatorname{MSP}}=\\max_{k}p_{k}(\\mathbf{z},1)"
+  },
+  {
+   "kind": "eq",
+   "latex": "T^{*}=\\arg\\min_{T}\\sum_{i}-\\log p_{y_{i}}(\\mathbf{z}_{i},T)"
+  },
+  {
+   "kind": "p",
+   "text": "표준화 판독(Std.)은 학습 때와 같이 표준화한 로짓에서 확신도를 구한다. τ는 보정용 데이터에서 같은 기준으로 정한다."
+  },
+  {
+   "kind": "eq",
+   "latex": "c_{\\operatorname{Std}}=\\max_{k}p_{k}(Z(\\mathbf{z}),\\tau)"
+  },
+  {
+   "kind": "p",
+   "text": "식 (6)의 σ를 노름으로 쓰면 식 (19)가 성립하며, τ'은 τ를 (C−1)의 제곱근으로 나눈 값이다. 즉 표준화 판독은 중심화한 2-노름 정규화이며, p를 선택하는 MaxLogit-pNorm(pNorm, 식 (20))의 가까운 형태이다[15]."
+  },
+  {
+   "kind": "eq",
+   "latex": "\\frac{Z(\\mathbf{z})}{\\tau}=\\frac{\\mathbf{z}-\\mu\\mathbf{1}}{\\tau'\\,\\Vert\\mathbf{z}-\\mu\\mathbf{1}\\Vert_{2}}"
+  },
+  {
+   "kind": "eq",
+   "latex": "c_{\\operatorname{pN}}=\\max_{k}\\frac{z_{k}-\\mu}{\\Vert\\mathbf{z}-\\mu\\mathbf{1}\\Vert_{p}}"
+  },
+  {
+   "kind": "p",
+   "text": "양자화 후의 로짓을 크기 a, 이동 b, 나머지 오차 e로 나누면 식 (8)로부터 식 (21)을 얻는다. 표준화 판독은 a와 b의 영향을 받지 않고, a만큼 줄어든 나머지 오차에만 영향을 받는다."
+  },
+  {
+   "kind": "eq",
+   "latex": "\\mathbf{z}^{q}=a\\mathbf{z}+b\\mathbf{1}+\\mathbf{e}\\;\\Rightarrow\\;Z(\\mathbf{z}^{q})=Z(\\mathbf{z}+\\mathbf{e}/a)"
+  },
+  {
+   "kind": "sub",
+   "text": "2.7 협력 추론과 전송 규칙"
+  },
+  {
+   "kind": "p",
+   "text": "그림 1은 전체 구성이다. 기기의 모델 m이 낸 확신도가 임계값 t보다 낮으면 입력을 교사 모델이 있는 서버로 보낸다. 입력이 N개일 때 전송 비율은 식 (22), 시스템 정확도는 식 (23)이다. h는 예측이 맞으면 1, 틀리면 0이고 위 첨자 T는 서버의 교사를 뜻한다."
+  },
+  {
+   "kind": "fig",
+   "file": "fig_system.png",
+   "ko": "시스템 구성",
+   "en": "System overview"
+  },
+  {
+   "kind": "eq",
+   "latex": "r_{m}(t)=\\frac{1}{N}\\sum_{i}\\mathbb{1}[c_{i}^{m}<t]"
+  },
+  {
+   "kind": "eq",
+   "latex": "A_{m}(t)=\\frac{1}{N}\\sum_{i}\\left(h_{i}^{m}\\mathbb{1}[c_{i}^{m}\\geq t]+h_{i}^{T}\\mathbb{1}[c_{i}^{m}<t]\\right)"
+  },
+  {
+   "kind": "p",
+   "text": "목표 전송 비율 r*에 대한 임계값은 식 (24)와 같이 보정용 데이터 확신도의 분위수로 정한다. 임계값 재설정은 평가 대상 모델에서 식 (24)를 다시 계산하는 것이다. 재사용은 32비트 모델에서 구한 임계값과 판독 설정을 양자화 모델 q에 그대로 적용하는 것이며, 이때의 편차는 식 (25)이다. 이는 선택적 분류의 포함률(coverage, 받아들이는 입력의 비율)[15]이 목표에서 벗어난 정도와 같은 크기이다."
+  },
+  {
+   "kind": "eq",
+   "latex": "t_{m}^{*}=\\operatorname{Quantile}_{r^{*}}\\left(\\{c_{i}^{m}\\}\\right)"
+  },
+  {
+   "kind": "eq",
+   "latex": "\\Delta r=r_{q}\\left(t_{\\operatorname{FP}}^{*}\\right)-r^{*}"
+  },
+  {
+   "kind": "sub",
+   "text": "2.8 평가 지표"
+  },
+  {
+   "kind": "p",
+   "text": "보정 정도는 식 (26)의 기대 보정 오차(ECE)로 잰다[10]. 확신도를 15개 구간으로 나누고, Bₘ은 구간 m의 표본 집합, aₘ과 cₘ은 그 구간의 정확도와 평균 확신도이다."
+  },
+  {
+   "kind": "eq",
+   "latex": "\\operatorname{ECE}=\\sum_{m=1}^{15}\\frac{|B_{m}|}{N}\\left|a_{m}-c_{m}\\right|"
+  },
+  {
+   "kind": "p",
+   "text": "ECE만으로는 맞은 예측과 틀린 예측의 구분 정도를 알 수 없으므로[26], 식 (27)의 AUROC를 함께 보고한다."
+  },
+  {
+   "kind": "eq",
+   "latex": "\\operatorname{AUROC}=\\Pr\\left(c_{i}>c_{j}\\,|\\,h_{i}=1,\\,h_{j}=0\\right)"
+  },
+  {
+   "kind": "p",
+   "text": "양자화가 로짓을 어떻게 바꾸는지는 샘플마다 식 (28)의 일차식을 맞추어 분석한다. 식 (29)의 η는 전체 변화 중 크기와 이동으로 설명되는 비율이다."
+  },
+  {
+   "kind": "eq",
+   "latex": "(a_{i},b_{i})=\\arg\\min_{a,b}\\left\\Vert\\mathbf{z}_{i}^{q}-a\\mathbf{z}_{i}-b\\mathbf{1}\\right\\Vert^{2}"
+  },
+  {
+   "kind": "eq",
+   "latex": "\\eta=1-\\frac{\\sum_{i}\\Vert\\mathbf{z}_{i}^{q}-a_{i}\\mathbf{z}_{i}-b_{i}\\mathbf{1}\\Vert^{2}}{\\sum_{i}\\Vert\\mathbf{z}_{i}^{q}-\\mathbf{z}_{i}\\Vert^{2}}"
+  },
+  {
+   "kind": "head",
+   "text": "Ⅲ. 실  험"
+  },
+  {
+   "kind": "sub",
+   "text": "3.1 실험 설정"
+  },
+  {
+   "kind": "p",
+   "text": "CIFAR-100[27]에서 ResNet 계열[28]의 ResNet32x4를 교사로, ResNet8x4를 학생으로 사용한다. 비교 모델은 증류 없음(Scratch), 표준 증류(KD), 표준화만 끈 대조군(KD w/o std.), Z-score 증류(Z-KD)이다. 대조군은 Z-KD와 손실 가중치와 온도가 같고 표준화만 하지 않으므로, 두 모델의 차이는 표준화의 효과이다. 학습 설정은 표 2와 같다."
+  },
+  {
+   "kind": "p",
+   "text": "시험 데이터 10,000장 중 5,000장은 온도, p, 임계값을 정하는 데 쓰고 나머지 5,000장에서 보정과 전송 지표를 평가한다. 정확도는 10,000장 전체에서 잰다. 모든 모델은 3개의 난수 초기값(seed)으로 학습한다. 또한 Z-KD의 정답 손실 가중치 α를 0.1, 0.5, 1.0으로, base temperature를 1, 2, 3, 4로 바꾸어 평가하고, Z-KD 모델을 정답 손실만으로 미세 학습한 QAT를 추가해 QAT 중 증류의 영향을 분리한다."
+  },
+  {
+   "kind": "p",
+   "text": "표 3은 모델의 크기와 연산량으로, 모델 정의에서 계산한 값이다. 학생은 교사보다 파라미터가 6.0배, 곱셈-덧셈 연산(MAC)이 6.1배 적다. 학생을 4비트 가중치로 표현하면 크기는 32비트의 13% 수준이 된다. 지연 시간과 에너지는 측정하지 않는다."
+  },
+  {
+   "kind": "table",
+   "ko": "실험 설정",
+   "en": "Experimental settings",
+   "rows": [
+    [
+     "Item",
+     "Setting"
+    ],
+    [
+     "Teacher / Student",
+     "ResNet32x4 / ResNet8x4"
+    ],
+    [
+     "Epochs, batch size",
+     "240, 64"
+    ],
+    [
+     "Optimizer",
+     "SGD (momentum 0.9, decay 5e-4)"
+    ],
+    [
+     "Learning rate",
+     "0.05, x0.1 at 150/180/210"
+    ],
+    [
+     "KD (CE, KD, T)",
+     "0.1, 0.9, 4"
+    ],
+    [
+     "Z-KD (CE, KD, T)",
+     "0.1, 9, 2"
+    ],
+    [
+     "KD w/o std. (CE, KD, T)",
+     "0.1, 9, 2"
+    ],
+    [
+     "QAT",
+     "30 epochs, lr 0.005, cosine"
+    ],
+    [
+     "Seeds",
+     "3"
+    ]
+   ],
+   "widths": [
+    1750,
+    2672
+   ]
+  },
+  {
+   "kind": "table",
+   "ko": "교사와 학생 모델의 크기와 연산량",
+   "en": "Size and computation of the teacher and student",
+   "rows": [
+    [
+     "Item",
+     "ResNet32x4",
+     "ResNet8x4"
+    ],
+    [
+     "Parameters (M)",
+     "7.43",
+     "1.23"
+    ],
+    [
+     "MACs (M)",
+     "1083.0",
+     "177.1"
+    ],
+    [
+     "Size, FP32 (KB)",
+     "29,038",
+     "4,818"
+    ],
+    [
+     "Size, 8-bit weight (KB)",
+     "7,289",
+     "1,213"
+    ],
+    [
+     "Size, 4-bit weight (KB)",
+     "3,677",
+     "625"
+    ]
+   ],
+   "widths": [
+    1722,
+    1350,
+    1350
+   ]
+  },
+  {
+   "kind": "sub",
+   "text": "3.2 32비트 모델의 정확도와 확신도"
+  },
+  {
+   "kind": "p",
+   "text": "표 4는 32비트 모델의 결과이다. Z-KD의 정확도는 76.6%로 Scratch, KD, 대조군보다 각각 4.1%p, 3.3%p, 2.4%p 높았다. 그러나 평균 확신도는 4.8%에 불과하여 ECE가 71.8%에 이르렀다. 로짓 표준편차는 0.16로 대조군(3.12)의 약 20분의 1이었다. 표준화만 끈 대조군은 평균 확신도가 80.6%, ECE가 6.4%이므로, 이 차이는 증류 가중치가 아니라 표준화에서 비롯한다. 반면 AUROC는 86.4%로 네 모델 중 가장 높았다. 즉 Z-KD는 맞은 예측과 틀린 예측의 순서는 잘 가르지만 확신도의 값은 정확도와 전혀 맞지 않는다."
+  },
+  {
+   "kind": "table",
+   "ko": "32비트 모델의 정확도(%), ECE(%), 평균 확신도(%), AUROC(%), 로짓 표준편차",
+   "en": "Accuracy, ECE, mean confidence, AUROC (%), and logit std. of FP32 models",
+   "rows": [
+    [
+     "Model",
+     "Top-1",
+     "ECE",
+     "Conf.",
+     "AUROC",
+     "Std."
+    ],
+    [
+     "Teacher",
+     "79.4",
+     "4.9",
+     "84.1",
+     "87.6",
+     "3.31"
+    ],
+    [
+     "Scratch",
+     "72.5",
+     "7.4",
+     "79.9",
+     "84.9",
+     "3.05"
+    ],
+    [
+     "KD",
+     "73.3",
+     "2.6",
+     "75.1",
+     "85.8",
+     "2.41"
+    ],
+    [
+     "KD w/o std.",
+     "74.2",
+     "6.4",
+     "80.6",
+     "86.0",
+     "3.12"
+    ],
+    [
+     "Z-KD",
+     "76.6",
+     "71.8",
+     "4.8",
+     "86.4",
+     "0.16"
+    ]
+   ],
+   "widths": [
+    1100,
+    640,
+    600,
+    640,
+    760,
+    682
+   ]
+  },
+  {
+   "kind": "p",
+   "text": "표 5는 판독 방식별 결과이다. Z-KD의 ECE는 온도 보정으로 3.6%, 표준화 판독으로 1.4%까지 낮아졌다. 따라서 Z-KD의 큰 ECE는 대부분 확신도의 크기 문제이며 판독 단계에서 해결된다. 표준 KD는 표준화 판독의 ECE(4.1%)가 온도 보정(2.4%)보다 커서, 표준화 판독의 이점은 학습에 표준화를 쓴 모델에서 나타났다. AUROC는 판독 방식에 따른 차이가 0.3%p 이내였다."
+  },
+  {
+   "kind": "table",
+   "ko": "판독 방식별 ECE(%) / AUROC(%) (FP32)",
+   "en": "ECE / AUROC (%) by readout (FP32)",
+   "rows": [
+    [
+     "Model",
+     "MSP",
+     "MSP+TS",
+     "Std.",
+     "pNorm"
+    ],
+    [
+     "KD",
+     "2.6 / 85.8",
+     "2.4 / 85.8",
+     "4.1 / 85.9",
+     "- / 86.0"
+    ],
+    [
+     "KD w/o std.",
+     "6.4 / 86.0",
+     "3.0 / 86.1",
+     "4.6 / 86.2",
+     "- / 86.3"
+    ],
+    [
+     "Z-KD",
+     "71.8 / 86.4",
+     "3.6 / 86.5",
+     "1.4 / 86.6",
+     "- / 86.7"
+    ]
+   ],
+   "widths": [
+    1200,
+    800,
+    880,
+    800,
+    742
+   ]
+  },
+  {
+   "kind": "sub",
+   "text": "3.3 정답 손실 가중치와 온도의 영향"
+  },
+  {
+   "kind": "p",
+   "text": "그림 2는 Z-KD의 정답 손실 가중치 α에 따른 변화이다. α를 0.1에서 0.5, 1.0으로 올리면 로짓 표준편차는 0.16에서 0.55, 0.96로, 평균 확신도는 4.8%에서 18.4%, 38.2%로 증가하였다. ECE는 71.8%에서 37.1%로 줄었으나, 정확도는 76.6%에서 75.3%로 낮아졌다. 이는 식 (10)과 같이 로짓의 크기를 키우는 힘이 α에 비례한다는 분석과 일치한다. 다만 α를 키워 보정을 개선하면 Z-score 증류의 정확도 이득이 일부 줄어든다."
+  },
+  {
+   "kind": "fig",
+   "file": "fig_mechanism.png",
+   "ko": "정답 손실 가중치에 따른 로짓 표준편차, 평균 확신도, 정확도",
+   "en": "Logit std., mean confidence, and accuracy by cross-entropy weight"
+  },
+  {
+   "kind": "p",
+   "text": "표 6은 base temperature τ에 따른 결과이다. 정확도는 τ=2에서 가장 높았고 τ에 따라 최대 0.8%p 차이가 났다. 반면 평균 확신도의 차이는 0.5%p에 그쳤다. 표준화한 로짓에 적용하는 온도는 학생 로짓의 크기를 정하지 않기 때문이다."
+  },
+  {
+   "kind": "table",
+   "ko": "Base temperature에 따른 Z-KD 결과 (FP32)",
+   "en": "Results of Z-KD by base temperature (FP32)",
+   "rows": [
+    [
+     "Base temp.",
+     "Top-1 (%)",
+     "Conf. (%)",
+     "ECE (%)"
+    ],
+    [
+     "1",
+     "75.8",
+     "4.6",
+     "71.2"
+    ],
+    [
+     "2",
+     "76.6",
+     "4.8",
+     "71.8"
+    ],
+    [
+     "3",
+     "76.4",
+     "5.0",
+     "71.4"
+    ],
+    [
+     "4",
+     "75.9",
+     "5.1",
+     "70.8"
+    ]
+   ],
+   "widths": [
+    1104,
+    1104,
+    1104,
+    1104
+   ]
+  },
+  {
+   "kind": "sub",
+   "text": "3.4 양자화에 따른 정확도와 보정"
+  },
+  {
+   "kind": "p",
+   "text": "표 7과 그림 3은 양자화 결과이다. w8a8에서는 모든 모델의 정확도 감소가 0.4%p 이내였다. w4a8의 PTQ는 Z-KD의 정확도를 6.5%p 낮추었으나 QAT는 감소를 1.1%p로 줄였다. w4a4에서는 PTQ의 감소가 18.0%p로 커져 학습 없이 활성값까지 4비트로 줄이기는 어렵다. Z-KD는 모든 구성에서 정확도가 가장 높게 유지되었다."
+  },
+  {
+   "kind": "p",
+   "text": "보정 측면에서 KD, 대조군, Scratch는 비트가 낮아질수록 대체로 ECE가 증가하였다. 반대로 Z-KD의 ECE는 71.8%(FP32)에서 53.2%(w4a4 PTQ)로 감소하였다. 이는 보정이 좋아진 것이 아니라, 확신도는 낮은 값에 머문 채 정확도가 떨어져 둘의 간격이 줄었기 때문이다. 따라서 ECE 하나만으로 양자화 전후의 신뢰도를 비교하면 잘못 판단할 수 있다. AUROC는 모든 모델에서 비트가 낮을수록 감소하였다."
+  },
+  {
+   "kind": "p",
+   "text": "QAT에서 증류 손실 없이 정답 손실만 사용하면 Z-KD의 정확도는 w4a8에서 74.4%, w4a4에서 71.1%로, 증류를 유지한 경우(75.5%, 73.0%)보다 낮았다."
+  },
+  {
+   "kind": "table",
+   "ko": "양자화 모델의 정확도(%), ECE(%), AUROC(%) (3개 seed 평균)",
+   "en": "Accuracy, ECE, and AUROC (%) of quantized models (mean of three seeds)",
+   "rows": [
+    [
+     "Method",
+     "Bits",
+     "PTQ: Acc / ECE / AUROC",
+     "QAT: Acc / ECE / AUROC"
+    ],
+    [
+     "Scratch",
+     "w8a8",
+     "72.1 / 7.7 / 84.7",
+     "72.4 / 7.4 / 84.8"
+    ],
+    [
+     "",
+     "w4a8",
+     "65.8 / 11.2 / 82.3",
+     "71.3 / 8.0 / 84.4"
+    ],
+    [
+     "",
+     "w4a4",
+     "54.1 / 17.9 / 78.6",
+     "68.7 / 9.3 / 83.3"
+    ],
+    [
+     "KD",
+     "w8a8",
+     "72.9 / 2.7 / 85.6",
+     "73.2 / 2.5 / 85.7"
+    ],
+    [
+     "",
+     "w4a8",
+     "66.9 / 5.0 / 83.2",
+     "72.2 / 2.9 / 85.3"
+    ],
+    [
+     "",
+     "w4a4",
+     "55.4 / 10.6 / 79.5",
+     "69.8 / 4.0 / 84.3"
+    ],
+    [
+     "KD w/o std.",
+     "w8a8",
+     "73.8 / 6.7 / 85.8",
+     "74.1 / 6.4 / 85.9"
+    ],
+    [
+     "",
+     "w4a8",
+     "67.6 / 10.1 / 83.4",
+     "73.0 / 6.9 / 85.4"
+    ],
+    [
+     "",
+     "w4a4",
+     "56.0 / 16.7 / 79.6",
+     "70.4 / 8.2 / 84.4"
+    ],
+    [
+     "Z-KD",
+     "w8a8",
+     "76.2 / 71.4 / 86.2",
+     "76.5 / 71.7 / 86.3"
+    ],
+    [
+     "",
+     "w4a8",
+     "70.1 / 64.9 / 83.8",
+     "75.5 / 70.5 / 85.9"
+    ],
+    [
+     "",
+     "w4a4",
+     "58.6 / 53.2 / 80.1",
+     "73.0 / 67.8 / 84.9"
+    ]
+   ],
+   "widths": [
+    900,
+    520,
+    1501,
+    1501
+   ]
+  },
+  {
+   "kind": "fig",
+   "file": "fig_bits.png",
+   "ko": "비트 구성에 따른 정확도와 AUROC",
+   "en": "Accuracy and AUROC by bit setting"
+  },
+  {
+   "kind": "sub",
+   "text": "3.5 양자화에 따른 로짓 변화의 분해"
+  },
+  {
+   "kind": "p",
+   "text": "표 8은 QAT 모델의 로짓 변화를 식 (28), (29)로 분해한 결과이다. 비트가 낮아질수록 a의 평균이 1에서 멀어지고 샘플 간 편차가 커졌다. Z-KD는 w4a8에서 a의 평균이 1.18, 표준편차가 0.15였고, 로짓 변화의 57%가 크기와 이동으로 설명되었다. 표준 KD의 해당 값(31%)보다 크다. 식 (21)에 따라 이 부분은 표준화 판독에서 제거되므로, 표준화 판독의 효과는 Z-KD에서 더 클 것으로 해석된다."
+  },
+  {
+   "kind": "table",
+   "ko": "샘플별 일차식으로 분해한 로짓 변화 (QAT)",
+   "en": "Per-sample affine decomposition of logit change (QAT)",
+   "rows": [
+    [
+     "Method",
+     "Bits",
+     "Mean a",
+     "Std. a",
+     "R^2",
+     "η (%)"
+    ],
+    [
+     "KD",
+     "w8a8",
+     "1.00",
+     "0.01",
+     "0.999",
+     "22"
+    ],
+    [
+     "",
+     "w4a8",
+     "1.04",
+     "0.06",
+     "0.964",
+     "31"
+    ],
+    [
+     "",
+     "w4a4",
+     "1.09",
+     "0.12",
+     "0.897",
+     "36"
+    ],
+    [
+     "Z-KD",
+     "w8a8",
+     "1.01",
+     "0.03",
+     "0.998",
+     "38"
+    ],
+    [
+     "",
+     "w4a8",
+     "1.18",
+     "0.15",
+     "0.958",
+     "57"
+    ],
+    [
+     "",
+     "w4a4",
+     "1.37",
+     "0.27",
+     "0.886",
+     "63"
+    ]
+   ],
+   "widths": [
+    800,
+    700,
+    730,
+    700,
+    750,
+    742
+   ]
+  },
+  {
+   "kind": "sub",
+   "text": "3.6 전송 판단"
+  },
+  {
+   "kind": "p",
+   "text": "표 9와 그림 4는 32비트의 임계값을 재사용한 결과이며 목표 전송 비율 r*는 20%이다. Z-KD를 w4a8로 양자화하면 MSP의 전송 비율은 14.8%p 늘어 목표의 20%가 아니라 34.8%가 전송되었다. 온도 보정을 해도 편차는 9.6%p였다. 표준화 판독의 편차는 2.1%p였고 pNorm과 함께 가장 작았다."
+  },
+  {
+   "kind": "p",
+   "text": "표준화 판독이 온도 보정 대비 줄인 편차는 w4a8에서 KD 0.4%p, 대조군 0.6%p, Z-KD 7.5%p였다. 효과가 Z-score 증류 학생에 집중되므로, 표준화 판독이 모든 모델에 똑같이 유리한 것은 아니다. 로짓이 매우 작은 Z-KD에서는 같은 크기의 양자화 오차도 원래 확신도의 값을 크게 흔드는 것으로 해석된다."
+  },
+  {
+   "kind": "table",
+   "ko": "임계값 재사용 시 전송 비율 편차(%p) / 시스템 정확도(%) (QAT, r*=20%)",
+   "en": "Offloading ratio deviation (%p) / system accuracy (%) with the reused threshold (QAT, r*=20%)",
+   "rows": [
+    [
+     "Method",
+     "Readout",
+     "w8a8",
+     "w4a8",
+     "w4a4"
+    ],
+    [
+     "KD",
+     "MSP",
+     "+0.6 / 78.6",
+     "+3.8 / 78.4",
+     "+9.5 / 77.9"
+    ],
+    [
+     "",
+     "MSP+TS",
+     "+0.6 / 78.6",
+     "+3.5 / 78.3",
+     "+8.8 / 77.7"
+    ],
+    [
+     "",
+     "Std.",
+     "+0.5 / 78.6",
+     "+3.1 / 78.2",
+     "+7.9 / 77.4"
+    ],
+    [
+     "",
+     "pNorm",
+     "+0.5 / 78.7",
+     "+3.2 / 78.3",
+     "+8.0 / 77.5"
+    ],
+    [
+     "KD w/o std.",
+     "MSP",
+     "+0.9 / 78.9",
+     "+4.6 / 78.9",
+     "+11.2 / 78.4"
+    ],
+    [
+     "",
+     "MSP+TS",
+     "+0.8 / 78.9",
+     "+4.0 / 78.7",
+     "+10.1 / 78.1"
+    ],
+    [
+     "",
+     "Std.",
+     "+0.7 / 78.9",
+     "+3.4 / 78.5",
+     "+8.6 / 77.6"
+    ],
+    [
+     "",
+     "pNorm",
+     "+0.7 / 79.0",
+     "+3.5 / 78.6",
+     "+8.7 / 77.7"
+    ],
+    [
+     "Z-KD",
+     "MSP",
+     "+3.9 / 80.9",
+     "+14.8 / 81.4",
+     "+27.6 / 81.2"
+    ],
+    [
+     "",
+     "MSP+TS",
+     "+2.4 / 80.6",
+     "+9.6 / 80.8",
+     "+19.3 / 80.4"
+    ],
+    [
+     "",
+     "Std.",
+     "+0.4 / 80.2",
+     "+2.1 / 79.5",
+     "+5.2 / 78.2"
+    ],
+    [
+     "",
+     "pNorm",
+     "+0.4 / 80.2",
+     "+2.0 / 79.5",
+     "+5.0 / 78.2"
+    ]
+   ],
+   "widths": [
+    900,
+    780,
+    914,
+    914,
+    914
+   ]
+  },
+  {
+   "kind": "fig",
+   "file": "fig_offload.png",
+   "ko": "판독 방식과 비트 구성에 따른 전송 비율 편차",
+   "en": "Offloading ratio deviation by readout and bit setting"
+  },
+  {
+   "kind": "p",
+   "text": "표 9에서 편차가 큰 설정은 시스템 정확도가 높게 보일 수 있다. 서버로 더 많이 보냈기 때문이며, 통신 예산을 넘긴 결과이다. 공정한 비교를 위해 표 10은 모델마다 임계값을 다시 정해 전송 비율을 20%로 맞춘 결과이다. Z-KD의 시스템 정확도는 FP32에서 80.2%, w4a8에서 79.2%, w4a4에서 77.4%로 모든 구성에서 가장 높았다. 즉 임계값을 다시 정할 수 있다면 Z-KD의 순위 정보는 압축 후에도 유용하다."
+  },
+  {
+   "kind": "table",
+   "ko": "임계값을 다시 정한 경우의 시스템 정확도(%) (Std., r*=20%)",
+   "en": "System accuracy (%) with re-fitted thresholds (Std., r*=20%)",
+   "rows": [
+    [
+     "Method",
+     "FP32",
+     "w8a8",
+     "w4a8",
+     "w4a4"
+    ],
+    [
+     "Scratch",
+     "78.0",
+     "77.9",
+     "77.2",
+     "75.6"
+    ],
+    [
+     "KD",
+     "78.6",
+     "78.5",
+     "77.8",
+     "76.2"
+    ],
+    [
+     "KD w/o std.",
+     "78.9",
+     "78.8",
+     "78.0",
+     "76.4"
+    ],
+    [
+     "Z-KD",
+     "80.2",
+     "80.1",
+     "79.2",
+     "77.4"
+    ]
+   ],
+   "widths": [
+    1222,
+    800,
+    800,
+    800,
+    800
+   ]
+  },
+  {
+   "kind": "p",
+   "text": "목표 전송 비율을 10%, 20%, 30%로 바꾸어도 경향은 같았다. Z-KD w4a8에서 온도 보정의 편차는 각각 6.0, 9.6, 11.8%p였고 표준화 판독은 1.3, 2.1, 2.6%p였다."
+  },
+  {
+   "kind": "p",
+   "text": "그림 5는 Z-KD의 신뢰도 곡선이다. MSP에서는 표본의 95% 이상이 확신도 0.1 미만 구간에 몰리지만 그 구간의 정확도는 약 75%이다. 좁은 구간에 값이 몰려 있으므로 임계값이 조금만 달라져도 전송 비율이 크게 변한다. 표준화 판독은 확신도를 전체 구간에 펼치고 대각선에 가깝게 만들며, w4a8에서도 이 모양이 유지된다."
+  },
+  {
+   "kind": "fig",
+   "file": "fig_reliability.png",
+   "ko": "Z-KD의 판독 방식별 신뢰도 곡선",
+   "en": "Reliability diagrams of Z-KD by readout"
+  },
+  {
+   "kind": "sub",
+   "text": "3.7 논의"
+  },
+  {
+   "kind": "p",
+   "text": "첫째, Z-score 증류 모델의 softmax 값을 그대로 확신도로 써서는 안 된다. 절대 임계값(예: 확신도 0.8 미만이면 전송)을 사용하면 거의 모든 입력이 전송된다. 둘째, 압축 후 임계값을 다시 정할 수 없는 환경에서는 표준화 판독을 쓰는 것이 전송 비율을 지키는 데 유리하다. 셋째, 압축 후 보정을 점검할 때는 ECE와 함께 AUROC와 실제 전송 비율을 확인해야 한다."
+  },
+  {
+   "kind": "p",
+   "text": "임계값을 모델마다 다시 정하고 전송 비율을 고정하면, 전송 대상은 확신도의 순서로만 정해진다. 이 경우에는 ECE가 커도 전송 결과가 달라지지 않는다. 본 논문의 처방이 의미를 갖는 것은 32비트에서 정한 값을 그대로 배포하거나, 기기마다 보정 데이터를 확보하기 어려운 경우이다."
+  },
+  {
+   "kind": "p",
+   "text": "타당성의 한계도 있다. 교사-학생 한 쌍과 한 데이터셋의 결과이므로 다른 구조에서 같은 크기의 효과가 나타나는지는 알 수 없다. 보정용 데이터는 시험 데이터에서 분리한 것이다. 양자화는 32비트 연산으로 흉내 낸 것이며 정수 연산 장치의 반올림 방식과 다를 수 있다. 서버 모델은 항상 사용할 수 있다고 가정하였고 무선 채널의 손실과 지연은 고려하지 않았다."
+  },
+  {
+   "kind": "head",
+   "text": "Ⅳ. 결  론"
+  },
+  {
+   "kind": "p",
+   "text": "본 논문은 Z-score 로짓 표준화 지식 증류의 손실이 학생 로짓의 크기와 이동을 제약하지 않는다는 성질에서 출발하여, 로짓 크기 방향의 기울기가 정답 손실에서만 나온다는 것을 보였다. 이어서 이 학생을 양자화했을 때의 확신도와 서버 전송 판단을 분석하였다."
+  },
+  {
+   "kind": "p",
+   "text": "실험 결과, Z-score 증류 학생은 정확도(76.6%)와 정답 구분력이 가장 높았지만 평균 확신도가 4.8%인 심한 과소 확신을 보였고, 이는 정답 손실 가중치를 키우면 완화되었다. 32비트에서 정한 임계값을 양자화 모델에 재사용하면 전송 비율이 목표에서 크게 벗어났으나, 학습 때와 같이 로짓을 표준화하여 읽으면 w4a8의 편차가 9.6%p에서 2.1%p로 줄었다. 따라서 Z-score 증류 모델을 협력 추론에 사용할 때는 표준화 판독을 사용하고, 압축 후 전송 비율을 확인하는 것이 바람직하다."
+  },
+  {
+   "kind": "p",
+   "text": "향후에는 다른 데이터셋과 교사-학생 구조, 실제 정수 연산 하드웨어, 무선 채널을 포함한 협력 추론 환경에서 결과를 확인할 필요가 있다."
+  }
+ ],
+ "refs": [
+  "J. Lin, W.-M. Chen, Y. Lin, J. Cohn, C. Gan, and S. Han, “MCUNet: Tiny deep learning on IoT devices,” in Proc. Adv. Neural Inf. Process. Syst. (NeurIPS), 2020. (https://doi.org/10.48550/arXiv.2007.10319)",
+  "F. M. A. Khan, M. Hallaq, H. Abou-Zeid, O. Erak, O. Waqar, S. A. Hassan, O. Alhussein, and E. Hossain, “Model compression for sustainable AI in xG wireless networks: Recent advances, challenges, and future directions,” IEEE Commun. Surveys & Tuts., vol. 28, pp. 5747-5791, 2026. (https://doi.org/10.1109/COMST.2026.3682638)",
+  "G. Hinton, O. Vinyals, and J. Dean, “Distilling the knowledge in a neural network,” in Proc. NIPS Deep Learning Workshop, 2014. (https://doi.org/10.48550/arXiv.1503.02531)",
+  "B. Jacob, S. Kligys, B. Chen, M. Zhu, M. Tang, A. Howard, H. Adam, and D. Kalenichenko, “Quantization and training of neural networks for efficient integer-arithmetic-only inference,” in Proc. IEEE/CVF Conf. Comput. Vision and Pattern Recognit. (CVPR), pp. 2704-2713, Salt Lake City, UT, USA, Jun. 2018. (https://doi.org/10.1109/CVPR.2018.00286)",
+  "M. Nagel, M. Fournarakis, R. A. Amjad, Y. Bondarenko, M. van Baalen, and T. Blankevoort, “A white paper on neural network quantization,” arXiv preprint arXiv:2106.08295, Jun. 2021. (https://doi.org/10.48550/arXiv.2106.08295)",
+  "S. Teerapittayanon, B. McDanel, and H. T. Kung, “BranchyNet: Fast inference via early exiting from deep neural networks,” in Proc. 23rd Int. Conf. Pattern Recognit. (ICPR), pp. 2464-2469, Cancun, Mexico, Dec. 2016. (https://doi.org/10.1109/ICPR.2016.7900006)",
+  "S. Teerapittayanon, B. McDanel, and H. T. Kung, “Distributed deep neural networks over the cloud, the edge and end devices,” in Proc. IEEE 37th Int. Conf. Distrib. Comput. Syst. (ICDCS), pp. 328-339, Atlanta, GA, USA, Jun. 2017. (https://doi.org/10.1109/ICDCS.2017.226)",
+  "H.-H. Choi, “Collaborative inference method using optimal confidence thresholds in intelligent surveillance systems,” J. Korean Inst. Commun. Inf. Sci., vol. 50, no. 2, pp. 253-256, Feb. 2025. (https://doi.org/10.7840/kics.2025.50.2.253)",
+  "H.-H. Choi, “Cooperative inference and resource optimization based on confidence in multi-device mobile edge computing systems,” J. Korean Inst. Commun. Inf. Sci., vol. 51, no. 2, pp. 312-323, Feb. 2026. (https://doi.org/10.7840/kics.2026.51.2.312)",
+  "C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, “On calibration of modern neural networks,” in Proc. 34th Int. Conf. Mach. Learn. (ICML), pp. 1321-1330, Sydney, Australia, Aug. 2017. (https://proceedings.mlr.press/v70/guo17a.html)",
+  "R. G. Pacheco, R. S. Couto, and O. Simeone, “Calibration-aided edge inference offloading via adaptive model partitioning of deep neural networks,” in Proc. IEEE Int. Conf. Commun. (ICC), pp. 1-6, Montreal, QC, Canada, Jun. 2021. (https://doi.org/10.1109/ICC42927.2021.9500760)",
+  "J. Kuang and A. Wong, “On calibration of modern quantized efficient neural networks,” in ICCV Workshop on Low-Bit Quantized Neural Netw. (extended abstract), 2023. (https://doi.org/10.48550/arXiv.2309.13866)",
+  "G. Xia, S. Ha, T. Azevedo, and P. Maji, “An underexplored dilemma between confidence and calibration in quantized neural networks,” in NeurIPS Workshop on I (Still) Can't Believe It's Not Better, 2021. (https://doi.org/10.48550/arXiv.2111.08163)",
+  "S. Sun, W. Ren, J. Li, R. Wang, and X. Cao, “Logit standardization in knowledge distillation,” in Proc. IEEE/CVF Conf. Comput. Vision and Pattern Recognit. (CVPR), pp. 15731-15740, Seattle, WA, USA, Jun. 2024. (https://doi.org/10.1109/CVPR52733.2024.01489)",
+  "L. F. P. Cattelan and D. Silva, “How to fix a broken confidence estimator: Evaluating post-hoc methods for selective classification with deep neural networks,” in Proc. 40th Conf. Uncertainty in Artif. Intell. (UAI), pp. 547-584, Barcelona, Spain, Jul. 2024. (https://proceedings.mlr.press/v244/cattelan24a.html)",
+  "B. Zhao, Q. Cui, R. Song, Y. Qiu, and J. Liang, “Decoupled knowledge distillation,” in Proc. IEEE/CVF Conf. Comput. Vision and Pattern Recognit. (CVPR), pp. 11943-11952, New Orleans, LA, USA, Jun. 2022. (https://doi.org/10.1109/CVPR52688.2022.01165)",
+  "S. Stanton, P. Izmailov, P. Kirichenko, A. A. Alemi, and A. G. Wilson, “Does knowledge distillation really work?,” in Proc. Adv. Neural Inf. Process. Syst. (NeurIPS), 2021. (https://doi.org/10.48550/arXiv.2106.05945)",
+  "S. Kim, S. Park, J. Lee, and N. Kwak, “The role of teacher calibration in knowledge distillation,” IEEE Access, vol. 13, pp. 115548-115557, 2025. (https://doi.org/10.1109/ACCESS.2025.3585106)",
+  "M. I. Hossain, M. M. L. Elahi, S. Ramasinghe, A. Cheraghian, F. Rahman, N. Mohammed, and S. Rahman, “LumiNet: Perception-driven knowledge distillation via statistical logit calibration,” Trans. Mach. Learn. Res., Aug. 2025. (https://doi.org/10.48550/arXiv.2310.03669)",
+  "I. Galil, M. Dabbah, and R. El-Yaniv, “What can we learn from the selective prediction and uncertainty estimation performance of 523 ImageNet classifiers,” in Proc. Int. Conf. Learn. Represent. (ICLR), 2023. (https://doi.org/10.48550/arXiv.2302.11874)",
+  "J. Kim, Y. Bhalgat, J. Lee, C. Patel, and N. Kwak, “QKD: Quantization-aware knowledge distillation,” arXiv preprint arXiv:1911.12491, Nov. 2019. (https://doi.org/10.48550/arXiv.1911.12491)",
+  "G.-W. Ban and J. Yoo, “SWNQ: Scaled weight normalization based post-training quantization method,” J. Korean Inst. Commun. Inf. Sci., vol. 46, no. 3, pp. 583-590, Mar. 2021. (https://doi.org/10.7840/kics.2021.46.3.583)",
+  "H.-S. Lee, M.-K. Jung, and K. Son, “Sparsification and sparsity-preserving PSD correction for cross-layer aware mixed-precision quantization,” J. Korean Inst. Commun. Inf. Sci., vol. 51, no. 4, pp. 884-894, Apr. 2026. (https://doi.org/10.7840/kics.2026.51.4.884)",
+  "H. Wei, R. Xie, H. Cheng, L. Feng, B. An, and Y. Li, “Mitigating neural network overconfidence with logit normalization,” in Proc. 39th Int. Conf. Mach. Learn. (ICML), pp. 23631-23644, Baltimore, MD, USA, Jul. 2022. (https://proceedings.mlr.press/v162/wei22d.html)",
+  "G. Xia, O. Laurent, G. Franchi, and C.-S. Bouganis, “Towards understanding why label smoothing degrades selective classification and how to fix it,” in Proc. Int. Conf. Learn. Represent. (ICLR), 2025. (https://doi.org/10.48550/arXiv.2403.14715)",
+  "F. Zhu, Z. Cheng, X.-Y. Zhang, and C.-L. Liu, “Rethinking confidence calibration for failure prediction,” in Proc. Eur. Conf. Comput. Vision (ECCV), pp. 518-536, Tel Aviv, Israel, Oct. 2022. (https://doi.org/10.1007/978-3-031-19806-9_30)",
+  "A. Krizhevsky, Learning multiple layers of features from tiny images, Tech. Report, Univ. of Toronto, 2009. (https://www.cs.toronto.edu/~kriz/learning-features-2009-TR.pdf)",
+  "K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning for image recognition,” in Proc. IEEE Conf. Comput. Vision and Pattern Recognit. (CVPR), pp. 770-778, Las Vegas, NV, USA, Jun. 2016. (https://doi.org/10.1109/CVPR.2016.90)"
+ ],
+ "refs_by_key": {
+  "survey": "F. M. A. Khan, M. Hallaq, H. Abou-Zeid, O. Erak, O. Waqar, S. A. Hassan, O. Alhussein, and E. Hossain, “Model compression for sustainable AI in xG wireless networks: Recent advances, challenges, and future directions,” IEEE Commun. Surveys & Tuts., vol. 28, pp. 5747-5791, 2026. (https://doi.org/10.1109/COMST.2026.3682638)",
+  "hinton": "G. Hinton, O. Vinyals, and J. Dean, “Distilling the knowledge in a neural network,” in Proc. NIPS Deep Learning Workshop, 2014. (https://doi.org/10.48550/arXiv.1503.02531)",
+  "jacob": "B. Jacob, S. Kligys, B. Chen, M. Zhu, M. Tang, A. Howard, H. Adam, and D. Kalenichenko, “Quantization and training of neural networks for efficient integer-arithmetic-only inference,” in Proc. IEEE/CVF Conf. Comput. Vision and Pattern Recognit. (CVPR), pp. 2704-2713, Salt Lake City, UT, USA, Jun. 2018. (https://doi.org/10.1109/CVPR.2018.00286)",
+  "choi": "H.-H. Choi, “Collaborative inference method using optimal confidence thresholds in intelligent surveillance systems,” J. Korean Inst. Commun. Inf. Sci., vol. 50, no. 2, pp. 253-256, Feb. 2025. (https://doi.org/10.7840/kics.2025.50.2.253)",
+  "guo": "C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, “On calibration of modern neural networks,” in Proc. 34th Int. Conf. Mach. Learn. (ICML), pp. 1321-1330, Sydney, Australia, Aug. 2017. (https://proceedings.mlr.press/v70/guo17a.html)",
+  "pacheco": "R. G. Pacheco, R. S. Couto, and O. Simeone, “Calibration-aided edge inference offloading via adaptive model partitioning of deep neural networks,” in Proc. IEEE Int. Conf. Commun. (ICC), pp. 1-6, Montreal, QC, Canada, Jun. 2021. (https://doi.org/10.1109/ICC42927.2021.9500760)",
+  "kuang": "J. Kuang and A. Wong, “On calibration of modern quantized efficient neural networks,” in ICCV Workshop on Low-Bit Quantized Neural Netw. (extended abstract), 2023. (https://doi.org/10.48550/arXiv.2309.13866)",
+  "sun": "S. Sun, W. Ren, J. Li, R. Wang, and X. Cao, “Logit standardization in knowledge distillation,” in Proc. IEEE/CVF Conf. Comput. Vision and Pattern Recognit. (CVPR), pp. 15731-15740, Seattle, WA, USA, Jun. 2024. (https://doi.org/10.1109/CVPR52733.2024.01489)",
+  "qkd": "J. Kim, Y. Bhalgat, J. Lee, C. Patel, and N. Kwak, “QKD: Quantization-aware knowledge distillation,” arXiv preprint arXiv:1911.12491, Nov. 2019. (https://doi.org/10.48550/arXiv.1911.12491)",
+  "cattelan": "L. F. P. Cattelan and D. Silva, “How to fix a broken confidence estimator: Evaluating post-hoc methods for selective classification with deep neural networks,” in Proc. 40th Conf. Uncertainty in Artif. Intell. (UAI), pp. 547-584, Barcelona, Spain, Jul. 2024. (https://proceedings.mlr.press/v244/cattelan24a.html)",
+  "zhu": "F. Zhu, Z. Cheng, X.-Y. Zhang, and C.-L. Liu, “Rethinking confidence calibration for failure prediction,” in Proc. Eur. Conf. Comput. Vision (ECCV), pp. 518-536, Tel Aviv, Israel, Oct. 2022. (https://doi.org/10.1007/978-3-031-19806-9_30)",
+  "kriz": "A. Krizhevsky, Learning multiple layers of features from tiny images, Tech. Report, Univ. of Toronto, 2009. (https://www.cs.toronto.edu/~kriz/learning-features-2009-TR.pdf)",
+  "he": "K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning for image recognition,” in Proc. IEEE Conf. Comput. Vision and Pattern Recognit. (CVPR), pp. 770-778, Las Vegas, NV, USA, Jun. 2016. (https://doi.org/10.1109/CVPR.2016.90)",
+  "mcunet": "J. Lin, W.-M. Chen, Y. Lin, J. Cohn, C. Gan, and S. Han, “MCUNet: Tiny deep learning on IoT devices,” in Proc. Adv. Neural Inf. Process. Syst. (NeurIPS), 2020. (https://doi.org/10.48550/arXiv.2007.10319)",
+  "nagel": "M. Nagel, M. Fournarakis, R. A. Amjad, Y. Bondarenko, M. van Baalen, and T. Blankevoort, “A white paper on neural network quantization,” arXiv preprint arXiv:2106.08295, Jun. 2021. (https://doi.org/10.48550/arXiv.2106.08295)",
+  "branchy": "S. Teerapittayanon, B. McDanel, and H. T. Kung, “BranchyNet: Fast inference via early exiting from deep neural networks,” in Proc. 23rd Int. Conf. Pattern Recognit. (ICPR), pp. 2464-2469, Cancun, Mexico, Dec. 2016. (https://doi.org/10.1109/ICPR.2016.7900006)",
+  "ddnn": "S. Teerapittayanon, B. McDanel, and H. T. Kung, “Distributed deep neural networks over the cloud, the edge and end devices,” in Proc. IEEE 37th Int. Conf. Distrib. Comput. Syst. (ICDCS), pp. 328-339, Atlanta, GA, USA, Jun. 2017. (https://doi.org/10.1109/ICDCS.2017.226)",
+  "choimec": "H.-H. Choi, “Cooperative inference and resource optimization based on confidence in multi-device mobile edge computing systems,” J. Korean Inst. Commun. Inf. Sci., vol. 51, no. 2, pp. 312-323, Feb. 2026. (https://doi.org/10.7840/kics.2026.51.2.312)",
+  "xiaq": "G. Xia, S. Ha, T. Azevedo, and P. Maji, “An underexplored dilemma between confidence and calibration in quantized neural networks,” in NeurIPS Workshop on I (Still) Can't Believe It's Not Better, 2021. (https://doi.org/10.48550/arXiv.2111.08163)",
+  "dkd": "B. Zhao, Q. Cui, R. Song, Y. Qiu, and J. Liang, “Decoupled knowledge distillation,” in Proc. IEEE/CVF Conf. Comput. Vision and Pattern Recognit. (CVPR), pp. 11943-11952, New Orleans, LA, USA, Jun. 2022. (https://doi.org/10.1109/CVPR52688.2022.01165)",
+  "stanton": "S. Stanton, P. Izmailov, P. Kirichenko, A. A. Alemi, and A. G. Wilson, “Does knowledge distillation really work?,” in Proc. Adv. Neural Inf. Process. Syst. (NeurIPS), 2021. (https://doi.org/10.48550/arXiv.2106.05945)",
+  "tcal": "S. Kim, S. Park, J. Lee, and N. Kwak, “The role of teacher calibration in knowledge distillation,” IEEE Access, vol. 13, pp. 115548-115557, 2025. (https://doi.org/10.1109/ACCESS.2025.3585106)",
+  "luminet": "M. I. Hossain, M. M. L. Elahi, S. Ramasinghe, A. Cheraghian, F. Rahman, N. Mohammed, and S. Rahman, “LumiNet: Perception-driven knowledge distillation via statistical logit calibration,” Trans. Mach. Learn. Res., Aug. 2025. (https://doi.org/10.48550/arXiv.2310.03669)",
+  "galil": "I. Galil, M. Dabbah, and R. El-Yaniv, “What can we learn from the selective prediction and uncertainty estimation performance of 523 ImageNet classifiers,” in Proc. Int. Conf. Learn. Represent. (ICLR), 2023. (https://doi.org/10.48550/arXiv.2302.11874)",
+  "swnq": "G.-W. Ban and J. Yoo, “SWNQ: Scaled weight normalization based post-training quantization method,” J. Korean Inst. Commun. Inf. Sci., vol. 46, no. 3, pp. 583-590, Mar. 2021. (https://doi.org/10.7840/kics.2021.46.3.583)",
+  "mpq": "H.-S. Lee, M.-K. Jung, and K. Son, “Sparsification and sparsity-preserving PSD correction for cross-layer aware mixed-precision quantization,” J. Korean Inst. Commun. Inf. Sci., vol. 51, no. 4, pp. 884-894, Apr. 2026. (https://doi.org/10.7840/kics.2026.51.4.884)",
+  "logitnorm": "H. Wei, R. Xie, H. Cheng, L. Feng, B. An, and Y. Li, “Mitigating neural network overconfidence with logit normalization,” in Proc. 39th Int. Conf. Mach. Learn. (ICML), pp. 23631-23644, Baltimore, MD, USA, Jul. 2022. (https://proceedings.mlr.press/v162/wei22d.html)",
+  "xials": "G. Xia, O. Laurent, G. Franchi, and C.-S. Bouganis, “Towards understanding why label smoothing degrades selective classification and how to fix it,” in Proc. Int. Conf. Learn. Represent. (ICLR), 2025. (https://doi.org/10.48550/arXiv.2403.14715)"
+ }
+}
