@@ -7,7 +7,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch
 
-OUT = Path(__file__).resolve().parents[1]
+OUT = Path(__file__).resolve().parents[1] / "clean"
 W, H = 3.052, 2.104  # inches: same size as the template figure box
 plt.rcParams.update(
     {"font.family": "Times New Roman", "font.size": 7.5, "pdf.fonttype": 42}
@@ -75,4 +75,3 @@ arrow((61, 27.5), (73, 27.5), "conf. < t\noffload", (67, 33.5))
 arrow((49, 21), (49, 12), "conf. ≥ t", (59, 16.5))
 
 fig.savefig(OUT / "fig_system.png", dpi=600)
-fig.savefig(OUT / "fig_system.pdf")

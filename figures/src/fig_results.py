@@ -1,4 +1,4 @@
-# Result figures from EXPECTED values (not measured). Every figure carries a watermark.
+# Result figures from expected values (expected_values.py), not measurements.
 import sys
 from pathlib import Path
 
@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "paper" / "build"))
 import expected_values as E
 
-OUT = ROOT / "figures"
+OUT = ROOT / "figures" / "clean"
 W = 3.052  # inches, width of the template figure box
 plt.rcParams.update(
     {
@@ -32,20 +32,7 @@ STYLE = {  # distinguishable in black and white
 
 
 def save(fig, name):
-    fig.text(
-        0.5,
-        0.5,
-        "EXPECTED - NOT MEASURED",
-        ha="center",
-        va="center",
-        rotation=28,
-        fontsize=13,
-        color="red",
-        alpha=0.22,
-        zorder=10,
-    )
     fig.savefig(OUT / f"{name}.png", dpi=600)
-    fig.savefig(OUT / f"{name}.pdf")
     plt.close(fig)
 
 
