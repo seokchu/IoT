@@ -133,11 +133,12 @@ def readout():
 def offload():
     """System accuracy by offloading ratio with thresholds re-fitted on each model (MSP readout)."""
     fig, axes = plt.subplots(1, 2, figsize=(W, 1.9), sharey=True, layout="constrained")
+    t_only = getattr(E, "TEACHER_EVAL", E.TEACHER[0])  # same evaluation half as the curves
     for ax, s, tag in zip(axes, ("FP32", "W4"), "ab"):
         for m in E.METHODS:
             r, a = E.offload_curve(m, s)
             ax.plot(100 * r, a, lw=0.9, color=STYLE[m]["color"], ls=STYLE[m]["ls"], label=m)
-        ax.axhline(E.TEACHER[0], color="0.5", lw=0.6, ls=(0, (1, 2)))
+        ax.axhline(t_only, color="0.5", lw=0.6, ls=(0, (1, 2)))
         for rs in E.R_STAR:
             ax.axvline(100 * rs, color="0.8", lw=0.5, zorder=0)
         ax.set_title(f"({tag}) {s}", fontsize=7.5, pad=2)
@@ -145,7 +146,7 @@ def offload():
         ax.set_xlabel("Offloading ratio (%)")
     axes[0].set_ylabel("System accuracy (%)")
     axes[0].set_ylim(60, 85)
-    axes[1].text(98, E.TEACHER[0] - 0.6, "Teacher only", ha="right", va="top", fontsize=6, color="0.4")
+    axes[1].text(98, t_only + 0.6, "Teacher only", ha="right", va="bottom", fontsize=6, color="0.4")
     fig.legend(*axes[0].get_legend_handles_labels(), loc="outside upper center", ncol=2, fontsize=6.5,
                handlelength=1.8)
     save(fig, "fig_offload")

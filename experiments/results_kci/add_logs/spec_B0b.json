@@ -1,0 +1,19 @@
+{
+ "jobs": [
+  {
+   "name": "zscore_KD_ce1.0_s44",
+   "cfg": "configs/cifar100/kd/resnet32x4_resnet8x4.yaml",
+   "stand": true,
+   "T": 2,
+   "kd": 9,
+   "ce": 1.0,
+   "seed": 44
+  }
+ ],
+ "gpu": 0,
+ "repo": "/home/user/Documents/이서영/logit-standardization-KD",
+ "prefix": "/home/user/Documents/이서영/results_kci/train",
+ "project": "cifar100_add",
+ "workers": 4,
+ "status": "/home/user/Documents/이서영/results_kci/add_logs/status_B0b.json"
+}

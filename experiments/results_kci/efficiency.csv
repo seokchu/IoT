@@ -1,0 +1,6 @@
+model,params(M),MACs(M),size(MB),latency_1t(ms),latency_4t(ms)
+Teacher ResNet32×4 FP32,7.434,1083.041,29.841,26.835,18.717
+Vanilla KD Student ResNet8×4 FP32,1.234,177.071,4.965,3.882,2.552
+Vanilla KD Student ResNet8×4 INT8,1.234,177.071,1.283,1.357,0.91
+Z-score KD Student ResNet8×4 FP32,1.234,177.071,4.966,4.189,2.496
+Z-score KD Student ResNet8×4 INT8,1.234,177.071,1.283,1.36,0.926

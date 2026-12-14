@@ -1,0 +1,12 @@
+{
+ "pid": 1176322,
+ "gpu": 0,
+ "started": "Mon Dec 14 20:00:53 2026",
+ "state": "끝",
+ "jobs": {
+  "zscore_KD_ce0.5_s42": "완료",
+  "zscore_KD_ce0.5_s43": "완료",
+  "zscore_KD_ce0.5_s44": "완료"
+ },
+ "ended": "Mon Dec 14 21:40:23 2026"
+}

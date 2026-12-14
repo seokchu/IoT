@@ -1,0 +1,14 @@
+{
+ "pid": 1149431,
+ "gpu": 1,
+ "started": "Mon Dec 14 19:37:46 2026",
+ "state": "running",
+ "jobs": {
+  "zscore_KD_ce0.5_s42": "실행 중",
+  "zscore_KD_ce0.5_s43": "대기",
+  "zscore_KD_ce0.5_s44": "대기",
+  "zscore_KD_ce1.0_s42": "대기",
+  "zscore_KD_ce1.0_s43": "대기",
+  "zscore_KD_ce1.0_s44": "대기"
+ }
+}

@@ -1,0 +1,41 @@
+0, NVIDIA GeForce RTX 5090, 1136 MiB, 66 %
+1, NVIDIA GeForce RTX 5090, 15386 MiB, 97 %
+2, NVIDIA GeForce RTX 3090, 33 MiB, 0 %
+
+  GPU 0: pid  1275911  1112 MiB | user           32:22
+  GPU 1: pid  1250538  3918 MiB | junseong    01:03:17
+  GPU 1: pid  1261799  7494 MiB | junseong       50:13
+  GPU 1: pid  1295729  3940 MiB | junseong       06:59
+
+사용할 GPU: 0 NVIDIA GeForce RTX 5090
+PyTorch: 2.8.0+cu128
+테스트셋: (10000, 3, 32, 32) | Calibration: (1024, 3, 32, 32) | 보정용/평가용: 5000 5000
+준비 완료
+분석 함수 준비 완료
+학습 준비 완료. 아래 셀에서 start_stage('B') / start_stage('C')
+평가 함수 준비 완료
+B 학습 완료 대기 중...
+B 학습 6회 완료 확인: 22:13:27
+M2_t2_ce0.5_s42: FP32 top-1 76.20% (로그 epoch 240 76.21%) OK
+M2_t2_ce0.5_s43: FP32 top-1 76.73% (로그 epoch 240 76.75%) OK
+M2_t2_ce0.5_s44: FP32 top-1 76.19% (로그 epoch 240 76.19%) OK
+M2_t2_ce1.0_s42: FP32 top-1 76.30% (로그 epoch 240 76.3%) OK
+M2_t2_ce1.0_s43: FP32 top-1 76.52% (로그 epoch 240 76.52%) OK
+M2_t2_ce1.0_s44: FP32 top-1 75.95% (로그 epoch 240 75.94%) OK
+summary.csv 다시 만듦: 79개 실행 -> /home/user/Documents/이서영/results_kci/runs/summary.csv
+
+=== α별 Z-KD (FP32, seed 평균) ===
+  α=0.1: 로짓 표준편차 0.097 | 평균 확신도 2.16% | top-1 76.03% | ECE MSP 74.04 TS 8.29 Std 3.88
+  α=0.5: 로짓 표준편차 1.211 | 평균 확신도 63.13% | top-1 76.37% | ECE MSP 13.98 TS 5.27 Std 2.87
+  α=1.0: 로짓 표준편차 1.640 | 평균 확신도 74.45% | top-1 76.26% | ECE MSP 5.28 TS 5.00 Std 2.94
+
+H5: α를 키우면 로짓 표준편차와 평균 확신도가 함께 커진다
+  logit_std: α0.5 - α0.1 = +1.114 ± 0.015 -> 지지
+  logit_std: α1.0 - α0.5 = +0.429 ± 0.008 -> 지지
+  msp.mean_conf: α0.5 - α0.1 = +60.970 ± 0.255 -> 지지
+  msp.mean_conf: α1.0 - α0.5 = +11.323 ± 0.267 -> 지지
+
+H6: α=0.1 + Std. 판독 vs α=1.0 + 온도 보정 (기준: 세 seed 모두 ECE 차 ≤ 0.5%p, 정확도 차 > 0)
+  seed [42, 43, 44]: ECE 차(Std α0.1 - TS α1.0) [-0.21 -1.86 -1.29] | 정확도 차(α0.1 - α1.0) [-0.54 -0.4   0.27]
+  -> 지지되지 않음
+B 평가 끝: 22:16:26
