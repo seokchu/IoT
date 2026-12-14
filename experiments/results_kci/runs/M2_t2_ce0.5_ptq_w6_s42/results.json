@@ -1,0 +1,140 @@
+{
+ "run_id": "M2_t2_ce0.5_ptq_w6_s42",
+ "pair": "resnet32x4-resnet8x4",
+ "method": "M2",
+ "base_temp": 2,
+ "ce_weight": 0.5,
+ "kd_weight": 9,
+ "logit_stand": true,
+ "quant": "ptq",
+ "bits": "w6",
+ "seed": 42,
+ "checkpoint": "student_latest",
+ "top1": 75.86,
+ "top5": 93.86,
+ "logit_std": 1.1968309883060775,
+ "readouts": {
+  "msp": {
+   "param": null,
+   "ece": 14.185055664843556,
+   "nll": 1.0975303306569006,
+   "mean_conf": 62.57964117555825,
+   "gap": -13.820358824441755,
+   "auroc": 84.88878782500664
+  },
+  "msp_ts": {
+   "param": {
+    "T": 0.6237348354824191
+   },
+   "ece": 5.373623364956572,
+   "nll": 0.9353168148651261,
+   "mean_conf": 78.38461048652522,
+   "gap": 1.984610486525213,
+   "auroc": 86.54286094595794
+  },
+  "std": {
+   "param": {
+    "tau": 0.6998419960022738
+   },
+   "ece": 3.1681759926336683,
+   "nll": 0.8782900589492694,
+   "mean_conf": 79.29793977934759,
+   "gap": 2.897939779347581,
+   "auroc": 86.99330020409974
+  },
+  "std_tau2": {
+   "ece": 61.178670183117504
+  }
+ },
+ "offload": {
+  "msp": {
+   "0.1": {
+    "recal_ratio": 9.3,
+    "recal_acc": 78.24,
+    "reuse_ratio": 9.58,
+    "reuse_dev": -0.41999999999999993,
+    "reuse_acc": 78.25999999999999
+   },
+   "0.2": {
+    "recal_ratio": 19.12,
+    "recal_acc": 79.02,
+    "reuse_ratio": 19.46,
+    "reuse_dev": -0.5399999999999991,
+    "reuse_acc": 79.02
+   },
+   "0.3": {
+    "recal_ratio": 29.360000000000003,
+    "recal_acc": 79.44,
+    "reuse_ratio": 29.84,
+    "reuse_dev": -0.16000000000000014,
+    "reuse_acc": 79.5
+   }
+  },
+  "msp_ts": {
+   "0.1": {
+    "recal_ratio": 9.28,
+    "recal_acc": 78.22,
+    "reuse_ratio": 9.42,
+    "reuse_dev": -0.5800000000000001,
+    "reuse_acc": 78.22
+   },
+   "0.2": {
+    "recal_ratio": 19.02,
+    "recal_acc": 79.3,
+    "reuse_ratio": 19.06,
+    "reuse_dev": -0.9400000000000013,
+    "reuse_acc": 79.32000000000001
+   },
+   "0.3": {
+    "recal_ratio": 29.24,
+    "recal_acc": 80.10000000000001,
+    "reuse_ratio": 29.78,
+    "reuse_dev": -0.21999999999999886,
+    "reuse_acc": 80.12
+   }
+  },
+  "std": {
+   "0.1": {
+    "recal_ratio": 10.100000000000001,
+    "recal_acc": 78.58000000000001,
+    "reuse_ratio": 10.12,
+    "reuse_dev": 0.11999999999999922,
+    "reuse_acc": 78.58000000000001
+   },
+   "0.2": {
+    "recal_ratio": 19.139999999999997,
+    "recal_acc": 79.64,
+    "reuse_ratio": 19.72,
+    "reuse_dev": -0.28000000000000114,
+    "reuse_acc": 79.64
+   },
+   "0.3": {
+    "recal_ratio": 29.48,
+    "recal_acc": 80.46,
+    "reuse_ratio": 29.9,
+    "reuse_dev": -0.10000000000000142,
+    "reuse_acc": 80.54
+   }
+  }
+ },
+ "scale": {
+  "cv": 0.40446174932786055,
+  "auroc": 75.19353979944982,
+  "mean_s": 1.1968309883060775,
+  "ts_resid_ece": 5.373623364956572
+ },
+ "efficiency": {
+  "params": 1233540,
+  "macs": 177071104,
+  "size_mb": null,
+  "latency_1t_ms": null,
+  "latency_4t_ms": null
+ },
+ "notes": "가중치만 양자화, 활성값 FP32",
+ "affine_fit": {
+  "mean_a": 0.9919037433748572,
+  "std_a": 0.03546273173351724,
+  "r2": 0.9930257170448473,
+  "eta": 14.250060504592932
+ }
+}

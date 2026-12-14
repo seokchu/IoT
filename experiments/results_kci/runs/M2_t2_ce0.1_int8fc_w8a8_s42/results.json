@@ -1,0 +1,140 @@
+{
+ "run_id": "M2_t2_ce0.1_int8fc_w8a8_s42",
+ "pair": "resnet32x4-resnet8x4",
+ "method": "M2",
+ "base_temp": 2,
+ "ce_weight": 0.1,
+ "kd_weight": 9,
+ "logit_stand": true,
+ "quant": "int8fc",
+ "bits": "w8a8",
+ "seed": 42,
+ "checkpoint": "student_latest",
+ "top1": 74.86,
+ "top5": 92.05,
+ "logit_std": 0.09537020096735083,
+ "readouts": {
+  "msp": {
+   "param": null,
+   "ece": 73.00468981164394,
+   "nll": 4.04243684047424,
+   "mean_conf": 2.155310188356058,
+   "gap": -73.00468981164396,
+   "auroc": 83.09264444118783
+  },
+  "msp_ts": {
+   "param": {
+    "T": 0.04120975190973302
+   },
+   "ece": 8.278330779943644,
+   "nll": 1.140156066837753,
+   "mean_conf": 76.17441416798891,
+   "gap": 1.0144141679889032,
+   "auroc": 86.07627399711535
+  },
+  "std": {
+   "param": {
+    "tau": 0.8035261221856177
+   },
+   "ece": 3.9957373579779376,
+   "nll": 1.0140530558405851,
+   "mean_conf": 78.56313891210701,
+   "gap": 3.4031389121069964,
+   "auroc": 85.74140063195296
+  },
+  "std_tau2": {
+   "ece": 58.91152405916449
+  }
+ },
+ "offload": {
+  "msp": {
+   "0.1": {
+    "recal_ratio": 9.120000000000001,
+    "recal_acc": 76.88000000000001,
+    "reuse_ratio": 9.3,
+    "reuse_dev": -0.6999999999999993,
+    "reuse_acc": 76.96
+   },
+   "0.2": {
+    "recal_ratio": 19.48,
+    "recal_acc": 78.25999999999999,
+    "reuse_ratio": 19.52,
+    "reuse_dev": -0.4800000000000004,
+    "reuse_acc": 78.25999999999999
+   },
+   "0.3": {
+    "recal_ratio": 29.9,
+    "recal_acc": 79.28,
+    "reuse_ratio": 29.959999999999997,
+    "reuse_dev": -0.0400000000000027,
+    "reuse_acc": 79.28
+   }
+  },
+  "msp_ts": {
+   "0.1": {
+    "recal_ratio": 8.92,
+    "recal_acc": 76.92,
+    "reuse_ratio": 8.64,
+    "reuse_dev": -1.3599999999999994,
+    "reuse_acc": 76.92
+   },
+   "0.2": {
+    "recal_ratio": 19.919999999999998,
+    "recal_acc": 78.52,
+    "reuse_ratio": 19.7,
+    "reuse_dev": -0.3000000000000007,
+    "reuse_acc": 78.42
+   },
+   "0.3": {
+    "recal_ratio": 29.74,
+    "recal_acc": 79.56,
+    "reuse_ratio": 29.38,
+    "reuse_dev": -0.620000000000001,
+    "reuse_acc": 79.52
+   }
+  },
+  "std": {
+   "0.1": {
+    "recal_ratio": 9.32,
+    "recal_acc": 77.06,
+    "reuse_ratio": 6.959999999999999,
+    "reuse_dev": -3.040000000000001,
+    "reuse_acc": 76.72
+   },
+   "0.2": {
+    "recal_ratio": 19.54,
+    "recal_acc": 78.5,
+    "reuse_ratio": 17.06,
+    "reuse_dev": -2.9400000000000013,
+    "reuse_acc": 78.32000000000001
+   },
+   "0.3": {
+    "recal_ratio": 28.92,
+    "recal_acc": 79.7,
+    "reuse_ratio": 27.08,
+    "reuse_dev": -2.9200000000000017,
+    "reuse_acc": 79.52
+   }
+  }
+ },
+ "scale": {
+  "cv": 0.7530660965804378,
+  "auroc": 79.75239510514982,
+  "mean_s": 0.09537020096735083,
+  "ts_resid_ece": 8.278330779943644
+ },
+ "affine_fit": {
+  "mean_a": 0.9438509197421848,
+  "std_a": 0.0962777879784663,
+  "r2": 0.9900305514152051,
+  "eta": 20.272373418381097
+ },
+ "efficiency": {
+  "params": null,
+  "macs": null,
+  "size_mb": 1.357201,
+  "latency_1t_ms": null,
+  "latency_4t_ms": null
+ },
+ "notes": "FX 정적 INT8, fc만 FP32, CPU"
+}
