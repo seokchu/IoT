@@ -1,0 +1,15 @@
+.DS_Store
+.ruff_cache/
+__pycache__/
+# upstream baseline repo (own git history; see specs/EXPERIMENT_GUIDE.md section 2)
+experiments/baseline_lskd/
+# experiment outputs are large; results.json are committed explicitly when needed
+experiments/work/
+experiments/runs/**/*.npz
+experiments/runs/**/*.pth
+# third-party reference papers and samples
+(참고)*.pdf
+전기전자공학회_최종투고(샘플).hwp
+전기전자공학회_최종투고(샘플).hwpx
+# drafts with the cover page hold student IDs (and v1 an e-mail address); paper/build/draft_ikeee_v*.hwpx are the public copies
+\[사물인터넷\]_Project2_보고서_초안_*.hwpx

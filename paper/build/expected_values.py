@@ -6,9 +6,15 @@ Anchors used for the guesses:
 - Teacher / Scratch / KD / Z-KD top-1: Table 1 of Sun et al. (CVPR 2024): 79.42 / 72.50 / 73.33 / 76.62.
 - Z-KD under-confidence: baseline repository log (test cross-entropy 3.88 at 76.28 % accuracy,
   close to uniform for 100 classes). The log does not state the mean confidence.
-- Everything else is a guess that follows hypotheses H1-H5.
+- Everything else is a guess that follows hypotheses H1-H5 (specs/EXPERIMENT_GUIDE.md).
 MODEL (parameters, size, MACs) is NOT a guess: computed from the model definitions in the repository.
+
+The paper tables (content_ikeee.py) and figures (figures/src/fig_results.py) read every number from
+this module. To switch to measured numbers, write a module with the same names (see
+specs/EXPERIMENT_GUIDE.md, section 9) and set PAPER_VALUES=<module name> before building.
 """
+
+import numpy as np
 
 METHODS = ["Scratch", "KD", "KD w/o std.", "Z-KD"]
 BITS = ["w8a8", "w4a8", "w4a4"]
@@ -118,58 +124,138 @@ AFFINE = {
     ("Z-KD", "w4a4"): (1.37, 0.27, 0.886, 63),
 }
 
-# threshold reused from FP32, r* = 20 %, QAT: (method, readout) -> [(delta r %p, system acc %) per bits]
-OFFLOAD_REUSE = {
-    ("KD", "MSP"): [(0.6, 78.6), (3.8, 78.4), (9.5, 77.9)],
-    ("KD", "MSP+TS"): [(0.6, 78.6), (3.5, 78.3), (8.8, 77.7)],
-    ("KD", "Std."): [(0.5, 78.6), (3.1, 78.2), (7.9, 77.4)],
-    ("KD", "pNorm"): [(0.5, 78.7), (3.2, 78.3), (8.0, 77.5)],
-    ("KD w/o std.", "MSP"): [(0.9, 78.9), (4.6, 78.9), (11.2, 78.4)],
-    ("KD w/o std.", "MSP+TS"): [(0.8, 78.9), (4.0, 78.7), (10.1, 78.1)],
-    ("KD w/o std.", "Std."): [(0.7, 78.9), (3.4, 78.5), (8.6, 77.6)],
-    ("KD w/o std.", "pNorm"): [(0.7, 79.0), (3.5, 78.6), (8.7, 77.7)],
-    ("Z-KD", "MSP"): [(3.9, 80.9), (14.8, 81.4), (27.6, 81.2)],
-    ("Z-KD", "MSP+TS"): [(2.4, 80.6), (9.6, 80.8), (19.3, 80.4)],
-    ("Z-KD", "Std."): [(0.4, 80.2), (2.1, 79.5), (5.2, 78.2)],
-    ("Z-KD", "pNorm"): [(0.4, 80.2), (2.0, 79.5), (5.0, 78.2)],
-}
 
-# threshold re-fitted on each model, r* = 20 %, QAT: method -> system acc % for [FP32] + BITS (Std. readout)
-OFFLOAD_REFIT = {
-    "Scratch": [78.0, 77.9, 77.2, 75.6],
-    "KD": [78.6, 78.5, 77.8, 76.2],
-    "KD w/o std.": [78.9, 78.8, 78.0, 76.4],
-    "Z-KD": [80.2, 80.1, 79.2, 77.4],
-}
+# confidence gap G = mean confidence - accuracy (%p), H1 and H3.
+def gap_fp32(m):
+    """G of an FP32 model (m may be "Teacher"); measured: mean confidence - accuracy on the evaluation split."""
+    acc, _, conf, _, _ = TEACHER if m == "Teacher" else FP32[m]
+    return conf - acc
 
-# Z-KD, QAT w4a8, reused threshold: readout -> delta r (%p) at r* = 10, 20, 30 %
-R_SWEEP = {
-    "MSP": (9.1, 14.8, 17.9),
-    "MSP+TS": (6.0, 9.6, 11.8),
-    "Std.": (1.3, 2.1, 2.6),
-}
 
-# reliability bins, Z-KD: key -> (target top-1 %, [(share, mean conf, bin accuracy or None)])
-_STD_SHARE = [0.0, 0.015, 0.04, 0.06, 0.08, 0.08, 0.09, 0.10, 0.125, 0.41]
-_STD_CONF = [0.05, 0.17, 0.26, 0.35, 0.45, 0.55, 0.65, 0.75, 0.855, 0.97]
+def gap_quant(m, mode, bits):
+    """Guess: |G| follows the ECE change from FP32 and keeps the FP32 sign."""
+    _, ece_fp, _, _, _ = FP32[m]
+    g = gap_fp32(m)
+    _, ece_q, _ = QUANT[m, mode, bits]
+    return float(np.sign(g)) * (ece_q - (ece_fp - abs(g)))
+
+
+# readouts re-fitted (T, tau, p) on the calibration split of each model itself, QAT for the quantized
+# models: (method, "FP32"|bits) -> {readout: (ECE %, AUROC %)}; pNorm is not a probability (no ECE).
+READOUT_Q = {(m, "FP32"): v for m, v in READOUT.items()}
+READOUT_Q.update(
+    {
+        ("KD", "w4a8"): {
+            "MSP": (2.9, 85.3),
+            "MSP+TS": (2.6, 85.3),
+            "Std.": (4.3, 85.4),
+            "pNorm": (None, 85.5),
+        },
+        ("KD", "w4a4"): {
+            "MSP": (4.0, 84.3),
+            "MSP+TS": (3.1, 84.3),
+            "Std.": (4.9, 84.4),
+            "pNorm": (None, 84.5),
+        },
+        ("KD w/o std.", "w4a8"): {
+            "MSP": (6.9, 85.4),
+            "MSP+TS": (3.3, 85.5),
+            "Std.": (4.8, 85.6),
+            "pNorm": (None, 85.7),
+        },
+        ("KD w/o std.", "w4a4"): {
+            "MSP": (8.2, 84.4),
+            "MSP+TS": (3.9, 84.5),
+            "Std.": (5.3, 84.6),
+            "pNorm": (None, 84.7),
+        },
+        ("Z-KD", "w4a8"): {
+            "MSP": (70.5, 85.9),
+            "MSP+TS": (4.4, 86.0),
+            "Std.": (1.8, 86.2),
+            "pNorm": (None, 86.3),
+        },
+        ("Z-KD", "w4a4"): {
+            "MSP": (67.8, 84.9),
+            "MSP+TS": (6.1, 85.0),
+            "Std.": (2.6, 85.3),
+            "pNorm": (None, 85.4),
+        },
+    }
+)
+READOUT_BITS = ["FP32", "w4a8", "w4a4"]
+
+
+def advantage(m, bits):
+    """H5: ECE(MSP+TS) - ECE(Std.), %p. Positive = the standardized readout is better calibrated."""
+    r = READOUT_Q[m, bits]
+    return r["MSP+TS"][0] - r["Std."][0]
+
+
+# placeholder seed standard deviations for error bars (a guess like everything else here)
+SEED_SD = {"gap": 0.6, "std": 0.02, "conf": 0.8, "acc": 0.25, "adv": 0.3}
+
+
+def seed_sd(kind, *key):
+    """Seed standard deviation for one plotted point. kind: gap (key: m, mode, bits; mode=None for FP32),
+    std / conf / acc (key: CE weight), adv (key: m, bits). The guess ignores the key."""
+    return SEED_SD[kind]
+
+
+# offloading with thresholds re-fitted on each model (server = teacher). Simulated from accuracy and
+# AUROC with a binormal confidence model, so that the curve and the table come from the same guess.
+R_GRID = np.round(np.arange(0, 1.0001, 0.01), 2)
+R_STAR = (0.1, 0.2, 0.3)
+
+
+def offload_curve(m, bits="FP32", mode="QAT", n=200_000, seed=0):
+    from scipy.stats import norm
+
+    acc_s, auroc = (
+        (FP32[m][0], FP32[m][3])
+        if bits == "FP32"
+        else (QUANT[m, mode, bits][0], QUANT[m, mode, bits][2])
+    )
+    acc_t, p1 = TEACHER[0] / 100, 0.93  # P(teacher correct | student correct)
+    p0 = (acc_t - acc_s / 100 * p1) / (1 - acc_s / 100)
+    rng = np.random.default_rng(seed)
+    hs = rng.random(n) < acc_s / 100
+    ht = np.where(hs, rng.random(n) < p1, rng.random(n) < p0)
+    score = rng.normal(np.where(hs, np.sqrt(2) * norm.ppf(auroc / 100), 0.0), 1.0)
+    order = np.argsort(score)  # lowest confidence offloaded first
+    gain = np.concatenate(
+        [[0], np.cumsum(ht[order].astype(int) - hs[order].astype(int))]
+    )
+    k = np.round(R_GRID * n).astype(int)
+    return R_GRID, 100 * (hs.mean() + gain[k] / n)
+
+
+def offload_at(m, bits, r, mode="QAT"):
+    grid, acc = offload_curve(m, bits, mode)
+    return float(acc[np.argmin(abs(grid - r))])
+
+
+# reliability bins (FP32, MSP): method -> [(share, mean conf, bin accuracy)] for 10 equal-width bins
+_SHARE = {
+    "under": [0.96, 0.04] + [0.0] * 8,
+    "over": [0.004, 0.012, 0.022, 0.03, 0.038, 0.046, 0.058, 0.074, 0.106, 0.61],
+}
+_CONF = [0.05 + 0.1 * i for i in range(10)]
+
+
+def _bins(kind, top1, mean_conf):
+    """Bins whose shares follow `kind` and whose mean confidence and accuracy match the inputs."""
+    share = _SHARE[kind]
+    base = sum(s * c for s, c in zip(share, _CONF))
+    conf = [min(max(c + (mean_conf / 100 - base), 0.01), 0.995) for c in _CONF]
+    gap = top1 / 100 - sum(s * c for s, c in zip(share, conf))
+    return [(s, c, min(max(c + gap, 0.0), 1.0)) for s, c in zip(share, conf)]
+
+
 RELIABILITY = {
-    ("MSP", "FP32"): [(0.96, 0.045, 0.757), (0.04, 0.12, 0.970)]
-    + [(0.0, 0.0, 0.0)] * 8,
-    ("MSP", "w4a8"): [(0.95, 0.046, 0.744), (0.05, 0.12, 0.964)]
-    + [(0.0, 0.0, 0.0)] * 8,
+    m: _bins("under" if FP32[m][2] < 50 else "over", FP32[m][0], FP32[m][2])
+    for m in ("KD", "KD w/o std.", "Z-KD")
 }
-
-
-def _std_bins(top1, shift):
-    """Shift the bin confidences so that (accuracy - mean confidence) equals the intended gap."""
-    conf = [min(c + shift, 0.995) for c in _STD_CONF]
-    mean_conf = sum(s * c for s, c in zip(_STD_SHARE, conf))
-    gap = top1 / 100 - mean_conf
-    return [(s, c, min(max(c + gap, 0.0), 1.0)) for s, c in zip(_STD_SHARE, conf)]
-
-
-RELIABILITY[("Std.", "FP32")] = _std_bins(76.6, 0.0)
-RELIABILITY[("Std.", "w4a8")] = _std_bins(75.5, 0.012)
 
 
 def summary(bins):
@@ -184,25 +270,40 @@ def check():
     """Internal consistency of the guesses."""
     for m, (acc, ece, conf, _, _) in FP32.items():
         assert ece >= abs(acc - conf) - 0.05, (m, ece, acc, conf)
-    for key, bins in RELIABILITY.items():
-        assert abs(sum(s for s, _, _ in bins) - 1) < 1e-9, key
-    acc, conf, ece = summary(RELIABILITY[("MSP", "FP32")])
-    assert (
-        abs(acc - FP32["Z-KD"][0]) < 0.2
-        and abs(ece - FP32["Z-KD"][1]) < 0.3
-        and abs(conf - FP32["Z-KD"][2]) < 0.2
-    )
-    acc, _, ece = summary(RELIABILITY[("MSP", "w4a8")])
-    assert (
-        abs(acc - QUANT["Z-KD", "QAT", "w4a8"][0]) < 0.2
-        and abs(ece - QUANT["Z-KD", "QAT", "w4a8"][1]) < 0.3
-    )
-    acc, _, ece = summary(RELIABILITY[("Std.", "FP32")])
-    assert abs(ece - READOUT["Z-KD"]["Std."][0]) < 0.3, ece
+    for m, bins in RELIABILITY.items():
+        assert abs(sum(s for s, _, _ in bins) - 1) < 1e-9, m
+        acc, conf, _ = summary(bins)
+        assert abs(acc - FP32[m][0]) < 0.2 and abs(conf - FP32[m][2]) < 0.2, (
+            m,
+            acc,
+            conf,
+        )
+    for (
+        m,
+        bits,
+    ), r in READOUT_Q.items():  # the MSP column repeats Table quant / Table fp32
+        ref = FP32[m][1] if bits == "FP32" else QUANT[m, "QAT", bits][1]
+        assert r["MSP"][0] == ref, (m, bits)
     assert CE_SWEEP[0.1][1] == FP32["Z-KD"][2] and TEMP_SWEEP[2][0] == FP32["Z-KD"][0]
+    grid, acc = offload_curve("Z-KD")
+    assert abs(acc[0] - FP32["Z-KD"][0]) < 0.3 and abs(acc[-1] - TEACHER[0]) < 0.3
 
 
 if __name__ == "__main__":
     check()
-    for key, bins in RELIABILITY.items():
-        print(key, "acc %.2f conf %.2f ece %.2f" % summary(bins))
+    for m, bins in RELIABILITY.items():
+        print(m, "acc %.2f conf %.2f ece %.2f" % summary(bins))
+    for m in METHODS:
+        print(
+            m,
+            "G fp32 %+.1f" % gap_fp32(m),
+            ["%+.1f" % gap_quant(m, mo, b) for mo in ("PTQ", "QAT") for b in BITS],
+        )
+    for m in METHODS:
+        print(
+            m,
+            [round(offload_at(m, b, 0.2), 1) for b in ["FP32"] + BITS],
+            [round(offload_at(m, "FP32", r), 1) for r in R_STAR],
+        )
+    for m in READOUT:
+        print(m, ["%+.1f" % advantage(m, b) for b in READOUT_BITS])

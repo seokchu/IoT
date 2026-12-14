@@ -24,10 +24,11 @@ import content_ikeee as C
 SRC = ROOT / "전기전자공학회_최종투고(샘플).hwpx"
 COVER = ROOT.parent / "Paper Review" / "[사물인터넷]_Project2_최종보고서_표지_8팀.docx"
 WITH_COVER = "--no-cover" not in sys.argv
+VERSION = "v2"  # v1 = 2026-12-04 draft (threshold reuse), v2 = 2026-12-14 (self-scaled confidence)
 OUT = (
-    ROOT / "[사물인터넷]_Project2_보고서_초안_오전반_8팀(밭밭특공대).hwpx"
+    ROOT / ("[사물인터넷]_Project2_보고서_초안_%s_오전반_8팀(밭밭특공대).hwpx" % VERSION)
     if WITH_COVER
-    else HERE / "draft_ikeee.hwpx"
+    else HERE / ("draft_ikeee_%s.hwpx" % VERSION)
 )
 FIGDIR = ROOT / "figures" / "clean"
 V2 = json.loads((HERE / "content_v2.json").read_text(encoding="utf-8"))
@@ -501,7 +502,7 @@ for b in C.BODY:
     elif kind == "fig":
         body += figure_block(*b[1:])
 
-REFS = V2["refs_by_key"]
+REFS = {**V2["refs_by_key"], **C.REFS_EXTRA}
 
 
 def journal_ref(text):

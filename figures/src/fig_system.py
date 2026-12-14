@@ -67,7 +67,7 @@ ax.text(
     2, 39.5, "(b) Collaborative inference", ha="left", va="center", fontweight="bold"
 )
 box(2, 21, 24, 13, "IoT device\nquantized\nstudent")
-box(37, 21, 24, 13, "Confidence\nreadout\n(raw / std.)")
+box(37, 21, 24, 13, "Confidence\nreadout\n(MSP/TS/Std.)")
 box(73, 21, 25, 13, "Edge server\nteacher", "0.85")
 box(37, 2, 24, 10, "Local result")
 arrow((26, 27.5), (37, 27.5), "logits", (31.5, 30.5))
