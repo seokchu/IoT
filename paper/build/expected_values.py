@@ -1,227 +1,134 @@
-"""EXPECTED values for the temporary draft. NOT MEASURED. No experiment has been run.
+"""EXPECTED values for the temporary draft v3. NOT FINAL MEASUREMENTS.
 
-Replace this file with numbers from experiments/runs/*/results.json before any submission.
+Scope follows specs/EXPERIMENT_GUIDE_LITE.md: two students (KD w/o std. = M1p, Z-KD = M2), three seeds,
+weight-only PTQ (W8/W6/W4/W3) and PyTorch FX static INT8 (W8A8), no new training.
 
-Anchors used for the guesses:
-- Teacher / Scratch / KD / Z-KD top-1: Table 1 of Sun et al. (CVPR 2024): 79.42 / 72.50 / 73.33 / 76.62.
-- Z-KD under-confidence: baseline repository log (test cross-entropy 3.88 at 76.28 % accuracy,
-  close to uniform for 100 classes). The log does not state the mean confidence.
-- Everything else is a guess that follows hypotheses H1-H5 (specs/EXPERIMENT_GUIDE.md).
-MODEL (parameters, size, MACs) is NOT a guess: computed from the model definitions in the repository.
+Anchors:
+- "PR" = Paper Review extension notebook (Paper Review/확장실험.ipynb), mean of seeds 42-44. Those numbers were
+  measured on `student_best` (a checkpoint picked on the test set), so they may NOT go into the paper. The lite
+  guide re-runs the same code on `student_latest`; the measured module will replace this file.
+- "guess" = no measurement yet; follows the hypotheses H1-H4 of the lite guide.
 
-The paper tables (content_ikeee.py) and figures (figures/src/fig_results.py) read every number from
-this module. To switch to measured numbers, write a module with the same names (see
-specs/EXPERIMENT_GUIDE.md, section 9) and set PAPER_VALUES=<module name> before building.
+The paper tables (content_ikeee.py) and figures (figures/src/fig_results.py) read every number from this
+module. To switch to measured numbers, write a module with the same names and set PAPER_VALUES=<module>.
 """
 
 import numpy as np
 
-METHODS = ["Scratch", "KD", "KD w/o std.", "Z-KD"]
-BITS = ["w8a8", "w4a8", "w4a4"]
+METHODS = ["KD w/o std.", "Z-KD"]
+SETTINGS = [
+    "W8",
+    "W6",
+    "W4",
+    "W3",
+    "INT8",
+]  # quantized students; W = weight-only PTQ, INT8 = FX static W8A8
+ALL = ["FP32"] + SETTINGS
 
-# computed, not guessed (KB: first/last layer 8-bit, BatchNorm and bias 32-bit)
+# PR, efficiency cell (identical for both methods: same architecture). Size = saved state_dict, MB.
+# Latency = CPU, batch 1, median of 300 runs after 50 warm-up runs, ms. Server CPU, not an IoT device.
 MODEL = {
-    "teacher": {
-        "params": 7_433_860,
-        "macs": 1_083_040_768,
-        "fp32": 29038.5,
-        "w8": 7289.0,
-        "w4": 3677.0,
-    },
-    "student": {
-        "params": 1_233_540,
-        "macs": 177_071_104,
-        "fp32": 4818.5,
-        "w8": 1213.0,
-        "w4": 625.0,
-    },
+    "teacher": dict(
+        params=7_433_860, macs=1_083_040_768, size_mb=29.841, lat1=21.193, lat4=9.020
+    ),
+    "student": dict(
+        params=1_233_540, macs=177_071_104, size_mb=4.965, lat1=3.570, lat4=1.673
+    ),
+    "student_int8": dict(
+        params=1_233_540, macs=177_071_104, size_mb=1.283, lat1=1.277, lat4=0.792
+    ),
 }
 
-# method: (top-1 %, ECE %, mean confidence %, AUROC %, logit std)
-TEACHER = (79.4, 4.9, 84.1, 87.6, 3.31)
+# (top-1 %, ECE %, mean confidence %, AUROC %, logit std). top-1 / ECE / conf: PR; AUROC: guess.
+# Teacher: top-1 and ECE from PR; confidence, AUROC, and logit std are guesses.
+TEACHER = (79.42, 8.45, 87.87, 87.6, 3.80)
 FP32 = {
-    "Scratch": (72.5, 7.4, 79.9, 84.9, 3.05),
-    "KD": (73.3, 2.6, 75.1, 85.8, 2.41),
-    "KD w/o std.": (74.2, 6.4, 80.6, 86.0, 3.12),
-    "Z-KD": (76.6, 71.8, 4.8, 86.4, 0.16),
+    "KD w/o std.": (73.98, 11.86, 85.84, 86.0, 3.667),
+    "Z-KD": (76.26, 73.73, 2.53, 86.4, 0.115),
 }
 
-# FP32 readout comparison: method -> {readout: (ECE %, AUROC %)}; pNorm is not a probability
-READOUT = {
-    "KD": {
-        "MSP": (2.6, 85.8),
-        "MSP+TS": (2.4, 85.8),
-        "Std.": (4.1, 85.9),
-        "pNorm": (None, 86.0),
-    },
-    "KD w/o std.": {
-        "MSP": (6.4, 86.0),
-        "MSP+TS": (3.0, 86.1),
-        "Std.": (4.6, 86.2),
-        "pNorm": (None, 86.3),
-    },
-    "Z-KD": {
-        "MSP": (71.8, 86.4),
-        "MSP+TS": (3.6, 86.5),
-        "Std.": (1.4, 86.6),
-        "pNorm": (None, 86.7),
-    },
-}
-
-# (method, "PTQ"|"QAT", bits): (top-1 %, ECE %, AUROC %)
+# (method, setting): (top-1 %, ECE %, mean confidence %, AUROC %). top-1 / ECE / conf: PR; AUROC: guess.
 QUANT = {
-    ("Scratch", "PTQ", "w8a8"): (72.1, 7.7, 84.7),
-    ("Scratch", "QAT", "w8a8"): (72.4, 7.4, 84.8),
-    ("Scratch", "PTQ", "w4a8"): (65.8, 11.2, 82.3),
-    ("Scratch", "QAT", "w4a8"): (71.3, 8.0, 84.4),
-    ("Scratch", "PTQ", "w4a4"): (54.1, 17.9, 78.6),
-    ("Scratch", "QAT", "w4a4"): (68.7, 9.3, 83.3),
-    ("KD", "PTQ", "w8a8"): (72.9, 2.7, 85.6),
-    ("KD", "QAT", "w8a8"): (73.2, 2.5, 85.7),
-    ("KD", "PTQ", "w4a8"): (66.9, 5.0, 83.2),
-    ("KD", "QAT", "w4a8"): (72.2, 2.9, 85.3),
-    ("KD", "PTQ", "w4a4"): (55.4, 10.6, 79.5),
-    ("KD", "QAT", "w4a4"): (69.8, 4.0, 84.3),
-    ("KD w/o std.", "PTQ", "w8a8"): (73.8, 6.7, 85.8),
-    ("KD w/o std.", "QAT", "w8a8"): (74.1, 6.4, 85.9),
-    ("KD w/o std.", "PTQ", "w4a8"): (67.6, 10.1, 83.4),
-    ("KD w/o std.", "QAT", "w4a8"): (73.0, 6.9, 85.4),
-    ("KD w/o std.", "PTQ", "w4a4"): (56.0, 16.7, 79.6),
-    ("KD w/o std.", "QAT", "w4a4"): (70.4, 8.2, 84.4),
-    ("Z-KD", "PTQ", "w8a8"): (76.2, 71.4, 86.2),
-    ("Z-KD", "QAT", "w8a8"): (76.5, 71.7, 86.3),
-    ("Z-KD", "PTQ", "w4a8"): (70.1, 64.9, 83.8),
-    ("Z-KD", "QAT", "w4a8"): (75.5, 70.5, 85.9),
-    ("Z-KD", "PTQ", "w4a4"): (58.6, 53.2, 80.1),
-    ("Z-KD", "QAT", "w4a4"): (73.0, 67.8, 84.9),
-}
-
-# QAT with cross-entropy only (Z-KD student): bits -> (top-1 %, AUROC %)
-QAT_CE = {"w8a8": (76.2, 86.1), "w4a8": (74.4, 85.4), "w4a4": (71.1, 84.0)}
-
-# CE weight sweep (Z-KD): weight -> (logit std, mean conf %, top-1 %, ECE %)
-CE_SWEEP = {
-    0.1: (0.16, 4.8, 76.6, 71.8),
-    0.5: (0.55, 18.4, 76.1, 57.7),
-    1.0: (0.96, 38.2, 75.3, 37.1),
-}
-
-# base temperature sweep (Z-KD): T -> (top-1 %, mean conf %, ECE %)
-TEMP_SWEEP = {
-    1: (75.8, 4.6, 71.2),
-    2: (76.6, 4.8, 71.8),
-    3: (76.4, 5.0, 71.4),
-    4: (75.9, 5.1, 70.8),
-}
-
-# per-sample affine fit z_q = a z_fp + b (QAT): (method, bits) -> (mean a, std a, R^2, affine share %)
-AFFINE = {
-    ("KD", "w8a8"): (1.00, 0.01, 0.999, 22),
-    ("KD", "w4a8"): (1.04, 0.06, 0.964, 31),
-    ("KD", "w4a4"): (1.09, 0.12, 0.897, 36),
-    ("Z-KD", "w8a8"): (1.01, 0.03, 0.998, 38),
-    ("Z-KD", "w4a8"): (1.18, 0.15, 0.958, 57),
-    ("Z-KD", "w4a4"): (1.37, 0.27, 0.886, 63),
+    ("KD w/o std.", "W8"): (73.95, 11.88, 85.82, 86.0),
+    ("KD w/o std.", "W6"): (73.32, 12.45, 85.77, 85.8),
+    ("KD w/o std.", "W4"): (65.53, 16.60, 82.12, 84.5),
+    ("KD w/o std.", "W3"): (21.76, 57.29, 79.05, 70.0),
+    ("KD w/o std.", "INT8"): (73.25, 12.34, 85.55, 85.8),
+    ("Z-KD", "W8"): (76.27, 73.73, 2.53, 86.4),
+    ("Z-KD", "W6"): (76.02, 73.51, 2.51, 86.2),
+    ("Z-KD", "W4"): (71.30, 69.07, 2.24, 85.2),
+    ("Z-KD", "W3"): (44.20, 42.49, 1.71, 76.0),
+    ("Z-KD", "INT8"): (75.00, 72.41, 2.59, 86.0),
 }
 
 
-# confidence gap G = mean confidence - accuracy (%p), H1 and H3.
-def gap_fp32(m):
-    """G of an FP32 model (m may be "Teacher"); measured: mean confidence - accuracy on the evaluation split."""
-    acc, _, conf, _, _ = TEACHER if m == "Teacher" else FP32[m]
-    return conf - acc
+def acc(m, s):
+    return FP32[m][0] if s == "FP32" else QUANT[m, s][0]
 
 
-def gap_quant(m, mode, bits):
-    """Guess: |G| follows the ECE change from FP32 and keeps the FP32 sign."""
-    _, ece_fp, _, _, _ = FP32[m]
-    g = gap_fp32(m)
-    _, ece_q, _ = QUANT[m, mode, bits]
-    return float(np.sign(g)) * (ece_q - (ece_fp - abs(g)))
+def ece(m, s):
+    return FP32[m][1] if s == "FP32" else QUANT[m, s][1]
 
 
-# readouts re-fitted (T, tau, p) on the calibration split of each model itself, QAT for the quantized
-# models: (method, "FP32"|bits) -> {readout: (ECE %, AUROC %)}; pNorm is not a probability (no ECE).
-READOUT_Q = {(m, "FP32"): v for m, v in READOUT.items()}
-READOUT_Q.update(
-    {
-        ("KD", "w4a8"): {
-            "MSP": (2.9, 85.3),
-            "MSP+TS": (2.6, 85.3),
-            "Std.": (4.3, 85.4),
-            "pNorm": (None, 85.5),
-        },
-        ("KD", "w4a4"): {
-            "MSP": (4.0, 84.3),
-            "MSP+TS": (3.1, 84.3),
-            "Std.": (4.9, 84.4),
-            "pNorm": (None, 84.5),
-        },
-        ("KD w/o std.", "w4a8"): {
-            "MSP": (6.9, 85.4),
-            "MSP+TS": (3.3, 85.5),
-            "Std.": (4.8, 85.6),
-            "pNorm": (None, 85.7),
-        },
-        ("KD w/o std.", "w4a4"): {
-            "MSP": (8.2, 84.4),
-            "MSP+TS": (3.9, 84.5),
-            "Std.": (5.3, 84.6),
-            "pNorm": (None, 84.7),
-        },
-        ("Z-KD", "w4a8"): {
-            "MSP": (70.5, 85.9),
-            "MSP+TS": (4.4, 86.0),
-            "Std.": (1.8, 86.2),
-            "pNorm": (None, 86.3),
-        },
-        ("Z-KD", "w4a4"): {
-            "MSP": (67.8, 84.9),
-            "MSP+TS": (6.1, 85.0),
-            "Std.": (2.6, 85.3),
-            "pNorm": (None, 85.4),
-        },
-    }
-)
-READOUT_BITS = ["FP32", "w4a8", "w4a4"]
+def auroc(m, s):
+    return FP32[m][3] if s == "FP32" else QUANT[m, s][3]
 
 
-def advantage(m, bits):
-    """H5: ECE(MSP+TS) - ECE(Std.), %p. Positive = the standardized readout is better calibrated."""
-    r = READOUT_Q[m, bits]
-    return r["MSP+TS"][0] - r["Std."][0]
+def gap(m, s="FP32"):
+    """G = mean confidence - accuracy (%p). m may be "Teacher" (FP32 only)."""
+    if m == "Teacher":
+        return TEACHER[2] - TEACHER[0]
+    conf = FP32[m][2] if s == "FP32" else QUANT[m, s][2]
+    return conf - acc(m, s)
 
 
-# placeholder seed standard deviations for error bars (a guess like everything else here)
-SEED_SD = {"gap": 0.6, "std": 0.02, "conf": 0.8, "acc": 0.25, "adv": 0.3}
+# readout ECE (%) after fitting T / tau on the calibration half of each model.
+# MSP = table value; MSP+TS FP32 and INT8: PR (11-1 cell); the rest: guess.
+_TS = {
+    "KD w/o std.": dict(FP32=2.04, W8=2.05, W6=2.10, W4=3.00, W3=8.00, INT8=1.94),
+    "Z-KD": dict(FP32=8.31, W8=8.30, W6=8.40, W4=9.50, W3=14.00, INT8=7.51),
+}
+_STD = {  # guess
+    "KD w/o std.": dict(FP32=3.50, W8=3.50, W6=3.60, W4=4.40, W3=9.50, INT8=3.40),
+    "Z-KD": dict(FP32=2.50, W8=2.50, W6=2.60, W4=3.20, W3=6.00, INT8=2.70),
+}
+READOUT = {
+    (m, s): {"MSP": ece(m, s), "MSP+TS": _TS[m][s], "Std.": _STD[m][s]}
+    for m in METHODS
+    for s in ALL
+}
+
+
+def advantage(m, s):
+    """H4: ECE(MSP+TS) - ECE(Std.), %p. Positive = the standardized readout is better calibrated."""
+    r = READOUT[m, s]
+    return r["MSP+TS"] - r["Std."]
+
+
+# placeholder seed standard deviations for error bars (guess)
+SEED_SD = {"gap": 0.6, "adv": 0.4}
 
 
 def seed_sd(kind, *key):
-    """Seed standard deviation for one plotted point. kind: gap (key: m, mode, bits; mode=None for FP32),
-    std / conf / acc (key: CE weight), adv (key: m, bits). The guess ignores the key."""
     return SEED_SD[kind]
 
 
-# offloading with thresholds re-fitted on each model (server = teacher). Simulated from accuracy and
-# AUROC with a binormal confidence model, so that the curve and the table come from the same guess.
+# offloading with thresholds re-fitted on each model (server = teacher, MSP). Simulated from accuracy and
+# AUROC with a binormal confidence model so that curve and table come from the same guess.
 R_GRID = np.round(np.arange(0, 1.0001, 0.01), 2)
 R_STAR = (0.1, 0.2, 0.3)
 
 
-def offload_curve(m, bits="FP32", mode="QAT", n=200_000, seed=0):
+def offload_curve(m, s="FP32", n=200_000, seed=0):
     from scipy.stats import norm
 
-    acc_s, auroc = (
-        (FP32[m][0], FP32[m][3])
-        if bits == "FP32"
-        else (QUANT[m, mode, bits][0], QUANT[m, mode, bits][2])
-    )
+    acc_s, au = acc(m, s) / 100, auroc(m, s) / 100
     acc_t, p1 = TEACHER[0] / 100, 0.93  # P(teacher correct | student correct)
-    p0 = (acc_t - acc_s / 100 * p1) / (1 - acc_s / 100)
+    p0 = min((acc_t - acc_s * p1) / (1 - acc_s), 1.0)
     rng = np.random.default_rng(seed)
-    hs = rng.random(n) < acc_s / 100
+    hs = rng.random(n) < acc_s
     ht = np.where(hs, rng.random(n) < p1, rng.random(n) < p0)
-    score = rng.normal(np.where(hs, np.sqrt(2) * norm.ppf(auroc / 100), 0.0), 1.0)
+    score = rng.normal(np.where(hs, np.sqrt(2) * norm.ppf(au), 0.0), 1.0)
     order = np.argsort(score)  # lowest confidence offloaded first
     gain = np.concatenate(
         [[0], np.cumsum(ht[order].astype(int) - hs[order].astype(int))]
@@ -230,80 +137,77 @@ def offload_curve(m, bits="FP32", mode="QAT", n=200_000, seed=0):
     return R_GRID, 100 * (hs.mean() + gain[k] / n)
 
 
-def offload_at(m, bits, r, mode="QAT"):
-    grid, acc = offload_curve(m, bits, mode)
-    return float(acc[np.argmin(abs(grid - r))])
+def offload_at(m, s, r):
+    grid, a = offload_curve(m, s)
+    return float(a[np.argmin(abs(grid - r))])
 
 
-# reliability bins (FP32, MSP): method -> [(share, mean conf, bin accuracy)] for 10 equal-width bins
+# threshold reuse (guess): the FP32 readout parameters and threshold applied to the quantized model.
+# (method, readout, setting) -> actual offloading ratio - r* (%p) at r* = 20 %.
+REUSE_SETTINGS = ["W8", "W4", "INT8"]
+REUSE_DEV = {
+    ("KD w/o std.", "MSP", "W8"): 0.1,
+    ("KD w/o std.", "MSP", "W4"): 6.5,
+    ("KD w/o std.", "MSP", "INT8"): 0.9,
+    ("KD w/o std.", "MSP+TS", "W8"): 0.1,
+    ("KD w/o std.", "MSP+TS", "W4"): 6.3,
+    ("KD w/o std.", "MSP+TS", "INT8"): 0.8,
+    ("KD w/o std.", "Std.", "W8"): 0.1,
+    ("KD w/o std.", "Std.", "W4"): 6.0,
+    ("KD w/o std.", "Std.", "INT8"): 0.8,
+    ("Z-KD", "MSP", "W8"): 0.2,
+    ("Z-KD", "MSP", "W4"): 9.8,
+    ("Z-KD", "MSP", "INT8"): 1.6,
+    ("Z-KD", "MSP+TS", "W8"): 0.2,
+    ("Z-KD", "MSP+TS", "W4"): 9.5,
+    ("Z-KD", "MSP+TS", "INT8"): 1.5,
+    ("Z-KD", "Std.", "W8"): 0.1,
+    ("Z-KD", "Std.", "W4"): 4.1,
+    ("Z-KD", "Std.", "INT8"): 0.7,
+}
+
+# reliability bins (FP32, MSP): method -> [(share, mean conf, bin accuracy)] for 10 equal-width bins (guess)
 _SHARE = {
-    "under": [0.96, 0.04] + [0.0] * 8,
+    "under": [0.99, 0.01] + [0.0] * 8,
     "over": [0.004, 0.012, 0.022, 0.03, 0.038, 0.046, 0.058, 0.074, 0.106, 0.61],
 }
 _CONF = [0.05 + 0.1 * i for i in range(10)]
 
 
 def _bins(kind, top1, mean_conf):
-    """Bins whose shares follow `kind` and whose mean confidence and accuracy match the inputs."""
     share = _SHARE[kind]
     base = sum(s * c for s, c in zip(share, _CONF))
     conf = [min(max(c + (mean_conf / 100 - base), 0.01), 0.995) for c in _CONF]
-    gap = top1 / 100 - sum(s * c for s, c in zip(share, conf))
-    return [(s, c, min(max(c + gap, 0.0), 1.0)) for s, c in zip(share, conf)]
+    g = top1 / 100 - sum(s * c for s, c in zip(share, conf))
+    return [(s, c, min(max(c + g, 0.0), 1.0)) for s, c in zip(share, conf)]
 
 
 RELIABILITY = {
     m: _bins("under" if FP32[m][2] < 50 else "over", FP32[m][0], FP32[m][2])
-    for m in ("KD", "KD w/o std.", "Z-KD")
+    for m in METHODS
 }
 
 
-def summary(bins):
-    """(accuracy, mean confidence, ECE) in percent from reliability bins."""
-    acc = sum(s * a for s, _, a in bins)
-    conf = sum(s * c for s, c, _ in bins)
-    ece = sum(s * abs(a - c) for s, c, a in bins)
-    return 100 * acc, 100 * conf, 100 * ece
-
-
 def check():
-    """Internal consistency of the guesses."""
-    for m, (acc, ece, conf, _, _) in FP32.items():
-        assert ece >= abs(acc - conf) - 0.05, (m, ece, acc, conf)
-    for m, bins in RELIABILITY.items():
-        assert abs(sum(s for s, _, _ in bins) - 1) < 1e-9, m
-        acc, conf, _ = summary(bins)
-        assert abs(acc - FP32[m][0]) < 0.2 and abs(conf - FP32[m][2]) < 0.2, (
-            m,
-            acc,
-            conf,
-        )
-    for (
-        m,
-        bits,
-    ), r in READOUT_Q.items():  # the MSP column repeats Table quant / Table fp32
-        ref = FP32[m][1] if bits == "FP32" else QUANT[m, "QAT", bits][1]
-        assert r["MSP"][0] == ref, (m, bits)
-    assert CE_SWEEP[0.1][1] == FP32["Z-KD"][2] and TEMP_SWEEP[2][0] == FP32["Z-KD"][0]
-    grid, acc = offload_curve("Z-KD")
-    assert abs(acc[0] - FP32["Z-KD"][0]) < 0.3 and abs(acc[-1] - TEACHER[0]) < 0.3
+    """Internal consistency of the expected values."""
+    for m in METHODS:
+        for s in ALL:
+            assert ece(m, s) >= abs(gap(m, s)) - 0.05, (m, s)
+            assert READOUT[m, s]["MSP"] == ece(m, s)
+        assert abs(sum(sh for sh, _, _ in RELIABILITY[m]) - 1) < 1e-9, m
+    for k in REUSE_DEV:
+        assert (
+            k[0] in METHODS
+            and k[1] in ("MSP", "MSP+TS", "Std.")
+            and k[2] in REUSE_SETTINGS
+        ), k
+    grid, a = offload_curve("Z-KD")
+    assert abs(a[0] - FP32["Z-KD"][0]) < 0.3 and abs(a[-1] - TEACHER[0]) < 0.3
 
 
 if __name__ == "__main__":
     check()
-    for m, bins in RELIABILITY.items():
-        print(m, "acc %.2f conf %.2f ece %.2f" % summary(bins))
     for m in METHODS:
-        print(
-            m,
-            "G fp32 %+.1f" % gap_fp32(m),
-            ["%+.1f" % gap_quant(m, mo, b) for mo in ("PTQ", "QAT") for b in BITS],
-        )
-    for m in METHODS:
-        print(
-            m,
-            [round(offload_at(m, b, 0.2), 1) for b in ["FP32"] + BITS],
-            [round(offload_at(m, "FP32", r), 1) for r in R_STAR],
-        )
-    for m in READOUT:
-        print(m, ["%+.1f" % advantage(m, b) for b in READOUT_BITS])
+        print(m, "G", ["%+.1f" % gap(m, s) for s in ALL])
+        print(m, "adv", ["%+.1f" % advantage(m, s) for s in ALL])
+        print(m, "offload r*=0.2", [round(offload_at(m, s, 0.2), 1) for s in ALL])

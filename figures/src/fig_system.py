@@ -58,7 +58,7 @@ ax.text(
 )
 box(2, 49, 24, 12, "Teacher\nResNet32x4", "0.85")
 box(41, 49, 24, 12, "Student\nResNet8x4")
-box(76, 49, 22, 12, "Quantization\nPTQ / QAT")
+box(76, 49, 22, 12, "Quantization\nPTQ / INT8")
 arrow((26, 55), (41, 55), "Z-score\nKD", (33.5, 60))
 arrow((65, 55), (76, 55))
 

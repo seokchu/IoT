@@ -1,8 +1,9 @@
-# Paper content for the 한국전기전자학회 (KIEEE) journal template, version 2 (2026-12-14).
+# Paper content for the 한국전기전자학회 (KIEEE) journal template, version 3 (2026-12-14).
+# v3 scope = specs/EXPERIMENT_GUIDE_LITE.md: KD w/o std. vs Z-KD, weight-only PTQ and static INT8, no new training.
 # Research question: when the teacher does not set the logit scale (Z-score KD), can the student's
 # self-scaled confidence be trusted, and does that trust survive quantization?
-# Every table number is read from the values module (default expected_values.py = EXPECTED, NOT MEASURED).
-# Numbers written inside the prose are listed with their sources in specs/EXPERIMENT_GUIDE.md, section 10.
+# Every number, in tables and in prose, is read from the values module (default expected_values.py =
+# EXPECTED, NOT MEASURED). Sentences that judge a hypothesis are fixed text: re-check them after measuring.
 import importlib
 import os
 import sys
@@ -22,31 +23,58 @@ TITLE_EN = (
     "Standardization and Its Change under Quantization"
 )
 
-ABS_EN = (
+def T(text, **kw):
+    """Fill [[name]] slots in prose with numbers from the values module."""
+    for k, v in kw.items():
+        text = text.replace("[[%s]]" % k, v)
+    assert "[[" not in text, text
+    return text
+
+
+def n1(x):
+    return "%.1f" % x
+
+
+_ZK, _CP = E.FP32["Z-KD"], E.FP32["KD w/o std."]
+ABS_EN = T(
     "In collaborative inference, an Internet of Things (IoT) device runs a compressed student model and "
     "sends the inputs on which the student is not confident to a server that holds the teacher. Z-score logit "
     "standardization raises the accuracy of distilled students, but its distillation loss is invariant to the "
     "scale of the student logits, so the teacher no longer sets the scale that determines the confidence of "
     "the student. This paper shows that only the cross-entropy term sets the logit scale under this loss, and "
-    "measures whether the resulting confidence matches the accuracy before and after post-training "
-    "quantization and quantization-aware training to 8 and 4 bits. On CIFAR-100, the Z-score student reached "
-    "76.6% accuracy, 3.3%p above standard distillation, but its mean confidence was 4.8%, and raising the "
-    "cross-entropy weight from 0.1 to 1.0 raised the mean confidence to 38.2%. Quantization changed the gap "
-    "between confidence and accuracy more as the bit width decreased, and most of the per-sample logit change "
-    "was a change of scale and shift. A readout that standardizes the logits before computing the confidence "
-    "lowered the expected calibration error of the 4-bit-weight student to 1.8%, against 4.4% with "
-    "temperature scaling, and this gain appeared only in the Z-score student."
+    "compares the Z-score student with a control student that differs only in the standardization, before and "
+    "after weight-only post-training quantization to 8 to 3 bits and static 8-bit integer quantization. On "
+    "CIFAR-100, the Z-score student reached [[acc]]% accuracy, [[dacc]]%p above the control, but its mean "
+    "confidence was [[conf]]% and its logit standard deviation was [[std]], against [[cstd]] for the control. "
+    "Quantization changed the gap between confidence and accuracy more as the bit width decreased. A readout "
+    "that standardizes the logits before computing the confidence lowered the expected calibration error of "
+    "the Z-score student to [[eStd]]% in 32 bits, against [[eTs]]% with temperature scaling, and the gain "
+    "remained after quantization.",
+    acc=n1(_ZK[0]),
+    dacc=n1(_ZK[0] - _CP[0]),
+    conf=n1(_ZK[2]),
+    std="%.2f" % _ZK[4],
+    cstd="%.2f" % _CP[4],
+    eStd=n1(E.READOUT["Z-KD", "FP32"]["Std."]),
+    eTs=n1(E.READOUT["Z-KD", "FP32"]["MSP+TS"]),
 )
-ABS_KO = (
+ABS_KO = T(
     "협력 추론에서는 사물인터넷 기기가 압축한 학생 모델로 추론하고, 학생이 확신하지 못하는 입력만 교사를 둔 서버로 "
     "보낸다. Z-score 로짓 표준화 지식 증류는 학생의 정확도를 높이지만, 증류 손실이 학생 로짓의 크기에 불변이므로 "
     "확신도를 좌우하는 로짓 크기를 교사가 정해 주지 않는다. 본 논문은 이 손실에서 학생 로짓의 크기가 정답 손실에 "
-    "의해서만 정해짐을 보이고, 학생이 스스로 정한 확신도가 8비트와 4비트의 학습 후 양자화와 양자화 인식 학습 "
-    "전후에 정확도와 맞는지 측정한다. CIFAR-100 실험에서 Z-score 증류 학생은 정확도가 76.6%로 표준 증류보다 "
-    "3.3%p 높았으나 평균 확신도는 4.8%에 그쳤고, 정답 손실 가중치를 0.1에서 1.0으로 키우면 평균 확신도가 "
-    "38.2%로 올라갔다. 양자화는 비트가 낮을수록 확신도와 정확도의 차이를 크게 바꾸었으며, 샘플별 로짓 변화의 "
-    "상당 부분은 크기와 이동의 변화였다. 로짓을 표준화한 뒤 확신도를 읽는 판독은 4비트 가중치 학생의 기대 보정 "
-    "오차를 온도 보정의 4.4%보다 낮은 1.8%로 줄였고, 이 이득은 Z-score 증류 학생에서만 나타났다."
+    "의해서만 정해짐을 보이고, 표준화만 다른 대조 학생과 비교하여 학생이 스스로 정한 확신도가 8비트에서 3비트까지의 "
+    "가중치 학습 후 양자화와 8비트 정수 정적 양자화 전후에 정확도와 맞는지 측정한다. CIFAR-100 실험에서 Z-score 증류 "
+    "학생은 정확도가 [[acc]]%로 대조 학생보다 [[dacc]]%p 높았으나, 평균 확신도는 [[conf]]%에 그쳤고 로짓 "
+    "표준편차는 [[std]]로 대조 학생([[cstd]])보다 훨씬 작았다. 양자화는 비트가 낮을수록 확신도와 정확도의 차이를 "
+    "크게 바꾸었다. 로짓을 표준화한 뒤 확신도를 읽는 판독은 32비트 Z-score 증류 학생의 기대 보정 오차를 온도 "
+    "보정의 [[eTs]]%보다 낮은 [[eStd]]%로 줄였고, 이 이득은 양자화 후에도 유지되었다.",
+    acc=n1(_ZK[0]),
+    dacc=n1(_ZK[0] - _CP[0]),
+    conf=n1(_ZK[2]),
+    std="%.2f" % _ZK[4],
+    cstd="%.2f" % _CP[4],
+    eStd=n1(E.READOUT["Z-KD", "FP32"]["Std."]),
+    eTs=n1(E.READOUT["Z-KD", "FP32"]["MSP+TS"]),
 )
 KEY_EN = (
     "Knowledge Distillation, Logit Standardization, Quantization, Confidence Calibration, "
@@ -118,10 +146,6 @@ EQ = {
         r"\hat{\mathbf{w}}_{c}=s_{c}\,\mathrm{clip}\left(\lfloor\mathbf{w}_{c}/s_{c}\rceil,-q,q\right)",
         "hat {bold w} _{c} = s_{c} ` rm clip ( ⌊ {bold w} _{c} /s_{c} ⌉ ,~-q,~q)",
     ),
-    "ste": (
-        r"\frac{\partial\hat{x}}{\partial x}\approx\mathbf{1}\left[x_{\min}\leq x\leq x_{\max}\right]",
-        "{∂ hat x} over {∂ x} ≈ {bold 1} [x_{rm min} <= x <= x_{rm max} ]",
-    ),
     "msp": (
         r"c_{\mathrm{MSP}}=\max_{k}p_{k}(\mathbf{z},1)",
         "c_{rm MSP} = max _{k} ` p_{k} ( {bold z} ,1)",
@@ -137,10 +161,6 @@ EQ = {
     "norm2": (
         r"\frac{Z(\mathbf{z})}{\tau}=\frac{\mathbf{z}-\mu\mathbf{1}}{\tau'\,\Vert\mathbf{z}-\mu\mathbf{1}\Vert_{2}}",
         "{Z( {bold z} )} over {tau} = { {bold z} - mu {bold 1} } over { tau ' ` ‖ {bold z} - mu {bold 1} ‖ _{2} }",
-    ),
-    "pnorm": (
-        r"c_{\mathrm{pN}}=\max_{k}\frac{z_{k}-\mu}{\Vert\mathbf{z}-\mu\mathbf{1}\Vert_{p}}",
-        "c_{rm pN} = max _{k} ` {z_{k} - mu} over {‖ {bold z} - mu {bold 1} ‖ _{p}}",
     ),
     "affine": (
         r"\mathbf{z}^{q}=a\mathbf{z}+b\mathbf{1}+\mathbf{e}\;\Rightarrow\;Z(\mathbf{z}^{q})=Z(\mathbf{z}+\mathbf{e}/a)",
@@ -158,6 +178,10 @@ EQ = {
         r"t_{m}^{*}=\mathrm{Quantile}_{r^{*}}\left(\{c_{i}^{m}\}\right)",
         "t_{m} ^{*} = rm Quantile _{r^{*}} ( lbrace c_{i} ^{m} rbrace )",
     ),
+    "dev": (
+        r"\delta=r_{q}(t_{\mathrm{FP32}}^{*})-r^{*}",
+        "delta = r_{q} (t_{rm FP32} ^{*} ) - r^{*}",
+    ),
     "gap": (
         r"G=\frac{1}{N}\sum_{i=1}^{N}c_{i}-\frac{1}{N}\sum_{i=1}^{N}h_{i}",
         "G = {1} over {N} sum _{i=1} ^{N} c_{i} - {1} over {N} sum _{i=1} ^{N} h_{i}",
@@ -173,14 +197,6 @@ EQ = {
     "auroc": (
         r"\mathrm{AUROC}=\Pr\left(c_{i}>c_{j}\,|\,h_{i}=1,\,h_{j}=0\right)",
         "rm AUROC = rm Pr (c_{i} > c_{j} ~|~ h_{i} =1,~h_{j} =0)",
-    ),
-    "fit": (
-        r"(a_{i},b_{i})=\arg\min_{a,b}\left\Vert\mathbf{z}_{i}^{q}-a\mathbf{z}_{i}-b\mathbf{1}\right\Vert^{2}",
-        "(a_{i} ,b_{i} ) = rm argmin _{a,b} ‖ {bold z} _{i} ^{q} - a {bold z} _{i} -b {bold 1} ‖ ^{2}",
-    ),
-    "eta": (
-        r"\eta=1-\frac{\sum_{i}\Vert\mathbf{z}_{i}^{q}-a_{i}\mathbf{z}_{i}-b_{i}\mathbf{1}\Vert^{2}}{\sum_{i}\Vert\mathbf{z}_{i}^{q}-\mathbf{z}_{i}\Vert^{2}}",
-        "eta = 1 - {sum _{i} ‖ {bold z} _{i} ^{q} - a_{i} {bold z} _{i} -b_{i} {bold 1} ‖ ^{2}} over {sum _{i} ‖ {bold z} _{i} ^{q} - {bold z} _{i} ‖ ^{2}}",
     ),
 }
 # ---------------------------------------------------------------- tables (numbers from the values module)
@@ -210,33 +226,30 @@ TAB_SETTINGS_ROWS = [
     ["Epochs, batch size", "240, 64"],
     ["Optimizer", "SGD (momentum 0.9, decay 5e-4)"],
     ["Learning rate", "0.05, x0.1 at 150/180/210"],
-    ["KD (α, β, T)", "0.1, 0.9, 4"],
     ["Z-KD (α, β, τ)", "0.1, 9, 2"],
     ["KD w/o std. (α, β, T)", "0.1, 9, 2"],
-    ["Bits", "w8a8, w4a8, w4a4"],
-    ["PTQ calibration", "1,024 training images"],
-    ["QAT", "30 epochs, lr 0.005, cosine"],
-    ["Seeds", "3"],
+    ["Weight-only PTQ", "W8, W6, W4, W3 (per channel)"],
+    ["Static INT8", "W8A8, PyTorch FX (x86)"],
+    ["Calibration", "1,024 training images"],
+    ["Seeds", "42, 43, 44"],
 ]
 
-_T, _S = E.MODEL["teacher"], E.MODEL["student"]
-TAB_SIZE_ROWS = [
-    ["Item", "ResNet32x4", "ResNet8x4"],
-    ["Parameters (M)", "%.2f" % (_T["params"] / 1e6), "%.2f" % (_S["params"] / 1e6)],
-    ["MACs (M)", "%.1f" % (_T["macs"] / 1e6), "%.1f" % (_S["macs"] / 1e6)],
-    [
-        "Size, FP32 (KB)",
-        "{:,}".format(int(_T["fp32"])),
-        "{:,}".format(int(_S["fp32"])),
-    ],
-    ["Size, 8-bit weight (KB)", "{:,.0f}".format(_T["w8"]), "{:,.0f}".format(_S["w8"])],
-    ["Size, 4-bit weight (KB)", "{:,.0f}".format(_T["w4"]), "{:,.0f}".format(_S["w4"])],
+_MT, _MS, _MQ = E.MODEL["teacher"], E.MODEL["student"], E.MODEL["student_int8"]
+TAB_SIZE_ROWS = [["Item", "Teacher FP32", "Student FP32", "Student INT8"]] + [
+    [name] + [fmt % (d[key] / div) for d in (_MT, _MS, _MQ)]
+    for name, key, div, fmt in (
+        ("Parameters (M)", "params", 1e6, "%.2f"),
+        ("MACs (M)", "macs", 1e6, "%.1f"),
+        ("Size (MB)", "size_mb", 1, "%.2f"),
+        ("CPU latency, 1 thread (ms)", "lat1", 1, "%.2f"),
+        ("CPU latency, 4 threads (ms)", "lat4", 1, "%.2f"),
+    )
 ]
 
 
 def _fp32_row(name, v):
     acc, ece, conf, auroc, std = v
-    return [name, f1(acc), f1(conf), s1(E.gap_fp32(name)), f1(ece), f1(auroc), "%.2f" % std]
+    return [name, f1(acc), f1(conf), s1(E.gap(name)), f1(ece), f1(auroc), "%.2f" % std]
 
 
 TAB_FP32_ROWS = [
@@ -244,47 +257,31 @@ TAB_FP32_ROWS = [
     _fp32_row("Teacher", E.TEACHER),
 ] + [_fp32_row(m, E.FP32[m]) for m in E.METHODS]
 
-TAB_TEMP_ROWS = [["Base temp.", "Top-1 (%)", "Conf. (%)", "ECE (%)"]] + [
-    [str(t), f1(a), f1(c), f1(e)] for t, (a, c, e) in E.TEMP_SWEEP.items()
+TAB_QUANT_ROWS = [["Setting"] + ["%s: Acc / ECE / AUROC" % m for m in E.METHODS]] + [
+    [s]
+    + [
+        " / ".join(f1(x) for x in (E.acc(m, s), E.ece(m, s), E.auroc(m, s)))
+        for m in E.METHODS
+    ]
+    for s in E.ALL
 ]
 
-TAB_QUANT_ROWS = [
-    ["Method", "Bits", "PTQ: Acc / ECE / AUROC", "QAT: Acc / ECE / AUROC"]
-] + [
-    [m if i == 0 else "", b]
-    + [" / ".join(f1(x) for x in E.QUANT[m, mode, b]) for mode in ("PTQ", "QAT")]
+TAB_READOUT_ROWS = [["Model", "Setting", "MSP", "MSP+TS", "Std.", "Δ"]] + [
+    [m if i == 0 else "", s]
+    + [f1(E.READOUT[m, s][r]) for r in ("MSP", "MSP+TS", "Std.")]
+    + [s1(E.advantage(m, s))]
     for m in E.METHODS
-    for i, b in enumerate(E.BITS)
+    for i, s in enumerate(E.ALL)
 ]
 
-TAB_AFFINE_ROWS = [["Method", "Bits", "Mean a", "Std. a", "R^2", "η (%)"]] + [
-    [m if i == 0 else "", b, "%.2f" % a, "%.2f" % sa, "%.3f" % r2, "%d" % eta]
-    for m in ("KD", "Z-KD")
-    for i, b in enumerate(E.BITS)
-    for a, sa, r2, eta in [E.AFFINE[m, b]]
+TAB_OFFLOAD_ROWS = [["Method"] + E.ALL] + [
+    [m] + [f1(E.offload_at(m, s, 0.2)) for s in E.ALL] for m in E.METHODS
 ]
 
-TAB_READOUT_ROWS = [["Model", "Bits", "MSP", "MSP+TS", "Std.", "Δ"]] + [
-    [m if i == 0 else "", b]
-    + [f1(E.READOUT_Q[m, b][r][0]) for r in ("MSP", "MSP+TS", "Std.")]
-    + [s1(E.advantage(m, b))]
-    for m in ("KD", "KD w/o std.", "Z-KD")
-    for i, b in enumerate(E.READOUT_BITS)
-]
-
-TAB_OFFLOAD_ROWS = [["Method", "FP32", "w8a8", "w4a8", "w4a4"]] + [
-    [m] + [f1(E.offload_at(m, b, 0.2)) for b in ["FP32"] + E.BITS] for m in E.METHODS
-]
-
-_Z = {b: E.READOUT_Q["Z-KD", b] for b in ("FP32", "w4a8")}
-TAB_COMPARE_ROWS = [["Readout", "FP32", "w4a8 (QAT)"]] + [
-    [name] + ["%s / %s" % (f1(_Z[b][r][0]), f1(_Z[b][r][1])) for b in ("FP32", "w4a8")]
-    for name, r in (
-        ("MSP", "MSP"),
-        ("Temp. scaling{guo}", "MSP+TS"),
-        ("pNorm{cattelan}", "pNorm"),
-        ("Std. (this paper)", "Std."),
-    )
+TAB_REUSE_ROWS = [["Model", "Readout"] + E.REUSE_SETTINGS] + [
+    [m if i == 0 else "", r] + [s1(E.REUSE_DEV[m, r, s]) for s in E.REUSE_SETTINGS]
+    for m in E.METHODS
+    for i, r in enumerate(("MSP", "MSP+TS", "Std."))
 ]
 
 H, S, P = "head", "sub", "p"
@@ -302,6 +299,83 @@ def F(label, file, en, ko):
     return ("fig", label, file, en, ko)
 
 
+# numbers used in the prose
+CP, ZK = "KD w/o std.", "Z-KD"
+_zk, _cp = E.FP32[ZK], E.FP32[CP]
+_zbin = E.RELIABILITY[ZK][0]
+_drop = {(m, s): E.acc(m, "FP32") - E.acc(m, s) for m in E.METHODS for s in E.SETTINGS}
+_dgap = {(m, s): E.gap(m, s) - E.gap(m) for m in E.METHODS for s in E.SETTINGS}
+_adv = {(m, s): E.advantage(m, s) for m in E.METHODS for s in E.ALL}
+_rd = E.READOUT
+V = dict(
+    zacc=n1(_zk[0]),
+    cacc=n1(_cp[0]),
+    dacc=n1(_zk[0] - _cp[0]),
+    zconf=n1(_zk[2]),
+    cconf=n1(_cp[2]),
+    zgap=s1(E.gap(ZK)),
+    cgap=s1(E.gap(CP)),
+    tgap=s1(E.gap("Teacher")),
+    zece=n1(_zk[1]),
+    cece=n1(_cp[1]),
+    zauroc=n1(_zk[3]),
+    cauroc=n1(_cp[3]),
+    zstd="%.2f" % _zk[4],
+    cstd="%.2f" % _cp[4],
+    tstd="%.2f" % E.TEACHER[4],
+    ratio="%.0f" % (_cp[4] / _zk[4]),
+    zshare="%.0f" % (100 * _zbin[0]),
+    zbacc="%.0f" % (100 * _zbin[2]),
+    pr="%.1f" % (_MT["params"] / _MS["params"]),
+    mr="%.1f" % (_MT["macs"] / _MS["macs"]),
+    sz="%.0f" % (100 * _MQ["size_mb"] / _MS["size_mb"]),
+    sp="%.1f" % (_MS["lat1"] / _MQ["lat1"]),
+    tsp="%.1f" % (_MT["lat1"] / _MQ["lat1"]),
+    w8max=n1(max(_drop[m, "W8"] for m in E.METHODS)),
+    w6max=n1(max(_drop[m, "W6"] for m in E.METHODS)),
+    zw4=n1(_drop[ZK, "W4"]),
+    cw4=n1(_drop[CP, "W4"]),
+    zw3=n1(_drop[ZK, "W3"]),
+    cw3=n1(_drop[CP, "W3"]),
+    zi8=n1(_drop[ZK, "INT8"]),
+    ci8=n1(_drop[CP, "INT8"]),
+    zgw4=s1(_dgap[ZK, "W4"]),
+    cgw4=s1(_dgap[CP, "W4"]),
+    zgw3=s1(_dgap[ZK, "W3"]),
+    cgw3=s1(_dgap[CP, "W3"]),
+    zgi8=s1(_dgap[ZK, "INT8"]),
+    cgi8=s1(_dgap[CP, "INT8"]),
+    zecew3=n1(E.ece(ZK, "W3")),
+    zconfw3=n1(E.QUANT[ZK, "W3"][2]),
+    zts=n1(_rd[ZK, "FP32"]["MSP+TS"]),
+    zstdr=n1(_rd[ZK, "FP32"]["Std."]),
+    cts=n1(_rd[CP, "FP32"]["MSP+TS"]),
+    cstdr=n1(_rd[CP, "FP32"]["Std."]),
+    ztsw4=n1(_rd[ZK, "W4"]["MSP+TS"]),
+    zstdw4=n1(_rd[ZK, "W4"]["Std."]),
+    ztsi8=n1(_rd[ZK, "INT8"]["MSP+TS"]),
+    zstdi8=n1(_rd[ZK, "INT8"]["Std."]),
+    zadvmin=s1(min(_adv[ZK, s] for s in E.ALL)),
+    zadvmax=s1(max(_adv[ZK, s] for s in E.ALL)),
+    cadvmin=s1(min(_adv[CP, s] for s in E.ALL)),
+    cadvmax=s1(max(_adv[CP, s] for s in E.ALL)),
+    tacc=n1(E.TEACHER[0]),
+    zoff=n1(E.offload_at(ZK, "FP32", 0.2)),
+    coff=n1(E.offload_at(CP, "FP32", 0.2)),
+    zoffw4=n1(E.offload_at(ZK, "W4", 0.2)),
+    coffw4=n1(E.offload_at(CP, "W4", 0.2)),
+    zoffi8=n1(E.offload_at(ZK, "INT8", 0.2)),
+    zrmsp=s1(E.REUSE_DEV[ZK, "MSP", "W4"]),
+    zrts=s1(E.REUSE_DEV[ZK, "MSP+TS", "W4"]),
+    zrstd=s1(E.REUSE_DEV[ZK, "Std.", "W4"]),
+    crts=s1(E.REUSE_DEV[CP, "MSP+TS", "W4"]),
+    crstd=s1(E.REUSE_DEV[CP, "Std.", "W4"]),
+)
+
+
+def PT(text):
+    """Prose paragraph with [[name]] slots filled from V."""
+    return (P, T(text, **{k: v for k, v in V.items() if "[[%s]]" % k in text}))
 BODY = [
     (H, "Ⅰ. 서론"),
     (
@@ -359,22 +433,21 @@ BODY = [
     (
         P,
         "본 논문은 이 질문을 수식과 실험으로 분석한다. 먼저 증류 손실의 크기 불변성으로부터, Z-score KD에서 학생 로짓의 "
-        "크기를 바꾸는 기울기가 정답 손실에서만 나온다는 것을 보인다. 이어서 표준 증류 학생, 표준화만 제거한 대조 학생, "
-        "Z-score KD 학생의 확신도를 비교하고, 정답 손실 가중치를 바꾸어 로짓 크기와 확신도의 관계를 확인한다. 다음으로 "
-        "학생을 학습 후 양자화(PTQ)와 양자화 인식 학습(QAT)으로 8비트와 4비트까지 압축하면서 확신도와 정확도의 차이, "
-        "보정 오차, 정답 구분력의 변화를 측정하고, 양자화가 만든 로짓 변화를 크기, 이동, 나머지 성분으로 분해한다. "
-        "마지막으로 확신도를 읽는 방식에 따라 보정이 어떻게 달라지는지와, 확신도에 따른 전송 판단이 시스템 정확도에 "
-        "주는 영향을 평가한다.",
+        "크기를 바꾸는 기울기가 정답 손실에서만 나온다는 것을 보인다. 이어서 손실 가중치와 온도가 같고 표준화 여부만 다른 "
+        "두 학생, 즉 Z-score KD 학생과 대조 학생의 로짓 크기와 확신도를 비교한다. 다음으로 두 학생을 8비트에서 3비트까지의 "
+        "가중치 학습 후 양자화(PTQ)와 8비트 정수 정적 양자화(INT8)로 압축하면서 확신도와 정확도의 차이, 보정 오차, 정답 "
+        "구분력의 변화를 측정한다. 마지막으로 확신도를 읽는 방식에 따라 보정이 어떻게 달라지는지와, 확신도에 따른 전송 "
+        "판단이 시스템 정확도와 전송 비율에 주는 영향을 평가한다.",
     ),
     (
         P,
         "본 논문의 주요 기여는 다음과 같다. 첫째, Z-score KD에서 학생 로짓의 크기를 정하는 것은 교사가 아니라 정답 "
-        "손실과 가중치 감쇠임을 수식으로 보이고, 정답 손실 가중치를 조절하는 실험으로 확인한다. 둘째, 학생이 스스로 정한 "
-        "확신도의 보정과 정답 구분력을 32비트와 PTQ, QAT의 세 가지 비트 구성에서 측정하고, 양자화에 따른 로짓 변화를 "
-        "크기, 이동, 나머지 성분으로 분해한다. 셋째, 로짓의 크기와 이동을 제거하는 표준화 판독이 온도 보정보다 보정 "
-        "오차를 줄이는지, 그 효과가 Z-score KD 학생에서만 나타나는지를 표준 증류 학생, 대조 학생과 비교하여 확인한다. "
-        "표준화 판독 자체는 기존의 로짓 정규화 확신도{cattelan}와 같은 계산이며, 본 논문은 새로운 추정기가 아니라 이 "
-        "판독이 Z-score KD 학생에서 갖는 효과를 분석한다.",
+        "손실과 가중치 감쇠임을 수식으로 보이고, 표준화 여부만 다른 대조 학생과 로짓 크기와 확신도를 비교한다. 둘째, 학생이 "
+        "스스로 정한 확신도의 보정과 정답 구분력을 32비트, 네 가지 가중치 비트의 PTQ, 정수 연산 INT8에서 측정한다. 셋째, "
+        "로짓의 크기와 이동을 제거하는 표준화 판독이 온도 보정보다 보정 오차를 줄이는지, 그 효과가 Z-score KD 학생에서 "
+        "더 큰지를 대조 학생과 비교하고, 32비트에서 정한 전송 임계값을 양자화 모델에 그대로 쓸 때의 전송 비율 편차를 "
+        "판독 방식별로 측정한다. 표준화 판독 자체는 기존의 로짓 정규화 확신도{cattelan}와 같은 계산이며, 본 논문은 새로운 "
+        "추정기가 아니라 이 판독이 Z-score KD 학생에서 갖는 효과를 분석한다.",
     ),
     (
         P,
@@ -435,28 +508,22 @@ BODY = [
     (
         P,
         "{fig:system}은 본 논문의 분석 구성을 나타낸다. 학습 단계인 {fig:system}(a)에서는 ResNet32x4 교사로 "
-        "ResNet8x4 학생을 증류하고, 학습된 학생을 PTQ 또는 QAT로 양자화한다. 추론 단계인 {fig:system}(b)에서는 "
-        "IoT 기기의 양자화 학생이 로짓을 출력하고, 판독 모듈이 이 로짓에서 확신도를 계산한다. 기기는 확신도가 임계값 "
-        "t 이상이면 자신의 예측을 그대로 쓰고, t보다 낮으면 입력을 교사가 있는 엣지 서버로 보낸다.",
+        "ResNet8x4 학생을 증류하고, 학습된 학생을 가중치 PTQ 또는 정수 연산 INT8로 양자화한다. 추론 단계인 "
+        "{fig:system}(b)에서는 IoT 기기의 양자화 학생이 로짓을 출력하고, 판독 모듈이 이 로짓에서 확신도를 계산한다. "
+        "기기는 확신도가 임계값 t 이상이면 자신의 예측을 그대로 쓰고, t보다 낮으면 입력을 교사가 있는 엣지 서버로 보낸다.",
     ),
     F("system", "fig_system.png", "System overview", "시스템 구성"),
     (
         P,
-        "이 구성에서 본 논문이 분석하는 대상은 세 가지이다. 첫째, 증류 방식에 따라 학생이 정하는 로짓의 크기와 "
-        "확신도가 어떻게 달라지는지 분석한다(2절, 3절). 둘째, 양자화 비트와 방식에 따라 정확도, 확신도, 로짓이 어떻게 "
-        "변하는지 분석한다(4절). 셋째, 확신도를 읽는 방식과 전송 판단에서 이 변화가 보정과 시스템 정확도로 어떻게 "
-        "나타나는지 분석한다(5절, 6절). 7절에서는 검증할 가설과 판정 기준을 정리한다.",
+        "이 구성에서 본 논문이 분석하는 대상은 세 가지이다. 첫째, 증류 손실이 학생 로짓의 크기를 어떻게 정하는지와 그 "
+        "결과 확신도가 어떻게 달라지는지 분석한다(2절, 3절). 둘째, 양자화 비트와 방식에 따라 정확도와 확신도가 어떻게 "
+        "변하는지 분석한다(4절). 셋째, 확신도를 읽는 방식과 전송 판단에서 이 변화가 보정, 시스템 정확도, 전송 비율로 "
+        "어떻게 나타나는지 분석한다(5절, 6절). 7절에서는 검증할 가설과 판정 기준을 정리한다.",
     ),
     (S, "2. 지식 증류와 Z-score 로짓 표준화"),
-    (
-        P,
-        "클래스 수가 C이고 로짓이 z일 때, 온도 T의 softmax 확률은 식 {eq:softmax}과 같다.",
-    ),
+    (P, "클래스 수가 C이고 로짓이 z일 때, 온도 T의 softmax 확률은 식 {eq:softmax}과 같다."),
     E_("softmax"),
-    (
-        P,
-        "정답 클래스가 y일 때 교차 엔트로피 손실은 식 {eq:ce}이다. 위 첨자 s와 t는 각각 학생과 교사를 뜻한다.",
-    ),
+    (P, "정답 클래스가 y일 때 교차 엔트로피 손실은 식 {eq:ce}이다. 위 첨자 s와 t는 각각 학생과 교사를 뜻한다."),
     E_("ce"),
     (
         P,
@@ -465,23 +532,18 @@ BODY = [
     ),
     E_("kd"),
     E_("kl"),
-    (
-        P,
-        "Z-score KD는 로짓의 평균과 표준편차를 식 {eq:musigma}와 같이 샘플마다 구한다{sun}.",
-    ),
+    (P, "Z-score KD는 로짓의 평균과 표준편차를 식 {eq:musigma}와 같이 샘플마다 구한다{sun}."),
     E_("musigma"),
     (
         P,
         "표준화 연산 Z는 식 {eq:zop}이고, 전체 손실은 식 {eq:zloss}와 같다. 여기서 α와 β는 가중치, τ는 base "
-        "temperature이며, P와 Q는 각각 교사와 학생의 표준화 로짓에 온도 τ를 적용한 확률이다.",
+        "temperature이며, P와 Q는 각각 교사와 학생의 표준화 로짓에 온도 τ를 적용한 확률이다. 본 논문의 대조 학생은 "
+        "α, β, 온도를 Z-score KD와 같게 두고 표준화만 하지 않은 식 {eq:kd}의 증류로 학습한다.",
     ),
     E_("zop"),
     E_("zloss"),
     (S, "3. 크기 불변성과 로짓 기울기"),
-    (
-        P,
-        "임의의 양수 a와 실수 b에 대해 식 {eq:inv}가 성립한다. 1은 모든 원소가 1인 벡터이다.",
-    ),
+    (P, "임의의 양수 a와 실수 b에 대해 식 {eq:inv}가 성립한다. 1은 모든 원소가 1인 벡터이다."),
     E_("inv"),
     (
         P,
@@ -499,31 +561,29 @@ BODY = [
         P,
         "정답 로짓이 확률 가중 평균보다 크면 식 {eq:grad}는 음수이므로 경사 하강은 로짓을 키우며, 그 세기는 α에 "
         "비례한다. 반대 방향으로는 가중치 감쇠가 로짓을 줄인다. 즉 Z-score KD에서 학생 로짓의 크기는 교사가 아니라 "
-        "정답 손실과 가중치 감쇠의 균형으로 정해진다. 그러나 이 균형에서 나온 확신도가 정확도와 맞는지, 즉 과신인지 "
-        "과소 확신인지는 수식만으로 정해지지 않는다. 본 논문은 이를 7절의 가설로 세우고 Ⅳ장에서 실험으로 확인한다.",
+        "정답 손실과 가중치 감쇠의 균형으로 정해진다. 반면 대조 학생에서는 증류 항도 학생 로짓의 크기를 교사에 맞추도록 "
+        "기울기를 준다. 본 논문의 설정에서 증류 항의 가중치 β는 정답 손실 가중치 α의 90배이므로, 두 학생의 로짓 크기는 "
+        "크게 다를 것으로 예상된다. 다만 Z-score KD 학생의 확신도가 정확도보다 높은지 낮은지는 수식만으로 정해지지 "
+        "않는다. 본 논문은 이를 7절의 가설로 세우고 Ⅳ장에서 실험으로 확인한다.",
     ),
     (S, "4. 양자화"),
     (
         P,
-        "활성값은 텐서별 비대칭 양자화를 사용한다. 비트 수가 b일 때 간격 s와 영점 p는 식 {eq:actscale}, 양자화 후 "
-        "복원한 값은 식 {eq:actq}이다{jacob}. ⌊·⌉는 반올림을 뜻한다.",
+        "본 논문은 학습이 끝난 학생에 두 가지 학습 후 양자화를 적용한다. 첫째, 가중치 양자화(Wb)는 모든 합성곱 층과 "
+        "완전 연결 층의 가중치를 출력 채널 c마다 식 {eq:wscale}, {eq:wq}와 같이 b비트 대칭 정수 격자로 반올림한 뒤 "
+        "실수로 되돌린다. ⌊·⌉는 반올림을 뜻한다. 활성값은 32비트로 두며, b는 8, 6, 4, 3이다.",
     ),
-    E_("actscale"),
-    E_("actq"),
-    (P, "가중치는 출력 채널 c마다 식 {eq:wscale}, {eq:wq}와 같이 대칭 양자화한다."),
     E_("wscale"),
     E_("wq"),
     (
         P,
-        "PTQ는 학습이 끝난 모델에 식 {eq:actscale}-{eq:wq}를 적용한다. QAT는 순전파에서 이 연산을 모의하고, "
-        "역전파에서는 반올림을 건너뛰는 식 {eq:ste}의 근사를 사용한다. 1[·]은 지시 함수이다.",
+        "둘째, 정적 정수 양자화(INT8)는 PyTorch FX 그래프 모드의 x86 기본 설정을 사용한다. 가중치는 채널별 대칭 "
+        "8비트로, 활성값은 텐서별 비대칭 8비트로 바꾼다. 비트 수가 b일 때 활성값의 간격 s와 영점 p는 식 {eq:actscale}, "
+        "양자화 후 복원한 값은 식 {eq:actq}이다{jacob}. 활성값 범위는 학습 영상 1,024장을 통과시켜 정한다. 합성곱, "
+        "배치 정규화, ReLU는 하나의 연산으로 병합되며, 추론은 CPU에서 실제 정수 연산으로 수행된다.",
     ),
-    E_("ste"),
-    (
-        P,
-        "비트 구성은 가중치(w)와 활성값(a)의 비트 수에 따라 w8a8, w4a8, w4a4로 표기한다. 첫 층, 마지막 층, 출력 "
-        "로짓은 8비트로 두고 배치 정규화 계수는 32비트로 둔다.",
-    ),
+    E_("actscale"),
+    E_("actq"),
     (S, "5. 확신도 판독 방식"),
     (
         P,
@@ -535,18 +595,16 @@ BODY = [
     (
         P,
         "표준화 판독(Std.)은 학습 때와 같이 표준화한 로짓에서 식 {eq:std}로 확신도를 구한다. τ는 보정용 데이터에서 "
-        "같은 기준으로 정한다. 온도, τ, p와 같은 판독 매개변수는 평가하는 모델마다 그 모델의 보정용 데이터에서 다시 "
-        "정한다.",
+        "같은 기준으로 정한다. 온도와 τ는 평가하는 모델마다 그 모델의 보정용 데이터에서 다시 정한다.",
     ),
     E_("std"),
     (
         P,
         "식 {eq:zop}의 σ를 노름으로 쓰면 식 {eq:norm2}가 성립하며, τ'은 τ를 (C−1)의 제곱근으로 나눈 값이다. 즉 "
-        "표준화 판독은 중심화한 2-노름 정규화이며, p를 보정용 데이터에서 고르는 MaxLogit-pNorm(pNorm, 식 {eq:pnorm})과 "
-        "가까운 형태이다{cattelan}.",
+        "표준화 판독은 중심화한 로짓을 2-노름으로 나누는 정규화이며, 노름의 차수 p를 보정용 데이터에서 고르는 "
+        "MaxLogit-pNorm{cattelan}에서 p=2인 경우와 가까운 형태이다.",
     ),
     E_("norm2"),
-    E_("pnorm"),
     (
         P,
         "양자화 후의 로짓을 크기 a, 이동 b, 나머지 오차 e로 나누면 식 {eq:inv}로부터 식 {eq:affine}을 얻는다. 따라서 "
@@ -567,11 +625,17 @@ BODY = [
     (
         P,
         "운영자는 통신 예산에 맞추어 전송 비율 r*을 정하고, 임계값은 식 {eq:quantile}과 같이 평가 대상 모델의 보정용 "
-        "데이터 확신도의 분위수로 정한다. 본 논문은 r*을 0%에서 100%까지 바꾸며 시스템 정확도 곡선을 구하고, r*=10%, "
-        "20%, 30%의 값을 비교한다. 이 방식에서는 확신도의 순서만 전송 대상을 정하므로, 시스템 정확도는 보정 오차가 "
-        "아니라 학생의 정확도와 정답 구분력을 반영한다.",
+        "데이터 확신도의 분위수로 정한다. 이를 임계값 재설정이라 한다. 재설정에서는 확신도의 순서만 전송 대상을 "
+        "정하므로, 시스템 정확도는 보정 오차가 아니라 학생의 정확도와 정답 구분력을 반영한다.",
     ),
     E_("quantile"),
+    (
+        P,
+        "기기에 모델을 다시 배포할 때마다 임계값을 다시 정하기 어렵다면, 32비트 모델에서 정한 판독 매개변수와 임계값을 "
+        "양자화 모델에 그대로 쓸 수 있다. 이를 임계값 재사용이라 하고, 이때 양자화 모델 q의 실제 전송 비율이 목표에서 "
+        "벗어난 정도를 식 {eq:dev}의 편차 δ로 나타낸다. δ가 양수이면 통신 예산보다 많은 입력을 서버로 보낸 것이다.",
+    ),
+    E_("dev"),
     (S, "7. 가설과 분석 절차"),
     (
         P,
@@ -580,34 +644,21 @@ BODY = [
     ),
     E_("gap"),
     E_("adv"),
-    (
-        P,
-        "(H1) 32비트에서 Z-score KD 학생의 G와 ECE는 표준 증류 학생, 표준화만 제거한 대조 학생과 다르다. 차이의 "
-        "방향은 미리 가정하지 않는다.",
-    ),
-    (
-        P,
-        "(H2) Z-score KD에서 정답 손실 가중치 α를 키우면 학생 로짓의 표준편차와 평균 확신도가 함께 커진다.",
-    ),
+    (P, "(H1) 32비트에서 Z-score KD 학생의 G와 ECE는 대조 학생과 다르다. 차이의 방향은 미리 가정하지 않는다."),
+    (P, "(H2) α가 같을 때 Z-score KD 학생의 로짓 표준편차는 대조 학생보다 작다."),
     (P, "(H3) 양자화는 학생의 G를 바꾸며, 비트가 낮을수록 그 변화가 크다."),
+    (P, "(H4) 식 {eq:adv}의 이득은 Z-score KD 학생에서 대조 학생보다 크며, 이 관계는 양자화 후에도 유지된다."),
     (
         P,
-        "(H4) 양자화에 따른 로짓 변화의 상당 부분은 샘플별 크기와 이동으로 설명되며, 이를 제거하는 표준화 판독은 판독 "
-        "매개변수를 다시 정한 뒤의 ECE가 온도 보정과 다르다.",
-    ),
-    (P, "(H5) 식 {eq:adv}의 이득은 Z-score KD 학생에서 표준 증류 학생보다 크다."),
-    (
-        P,
-        "H4와 H5는 효과의 크기를 미리 정하지 않은 탐색 가설이다. 모든 결과는 3개의 난수 초기값(seed)으로 얻으며, 세 "
-        "seed에서 차이의 방향이 모두 같고 평균 차이가 seed 간 표준편차보다 크면 가설이 지지된 것으로 판정한다. H5가 "
-        "지지되지 않으면 표준화 판독의 효과는 Z-score KD와 무관한 일반적 성질로 해석한다.",
+        "모든 결과는 3개의 난수 초기값(seed)으로 얻는다. 세 seed에서 차이의 방향이 모두 같고 평균 차이가 seed 간 "
+        "표준편차보다 크면 가설이 지지된 것으로 판정한다. H4가 지지되지 않으면 표준화 판독의 효과는 Z-score KD와 무관한 "
+        "일반적 성질로 해석한다. α를 바꾸어 식 {eq:grad}의 비례 관계를 직접 확인하는 실험은 본 논문의 범위에서 제외한다.",
     ),
     (
         P,
-        "분석 절차는 다음과 같다. 먼저 네 가지 학생을 32비트로 학습하고 정확도, 확신도, 로짓 크기를 측정한다(H1, H2). "
-        "다음으로 각 학생을 w8a8, w4a8, w4a4로 양자화하여 같은 지표를 다시 측정하고, 양자화 전후의 로짓 변화를 크기, "
-        "이동, 나머지 성분으로 분해한다(H3, H4). 마지막으로 판독 방식별 보정을 비교하고(H4, H5), 전송 비율에 따른 "
-        "시스템 정확도를 평가한다.",
+        "분석 절차는 다음과 같다. 먼저 두 학생의 32비트 정확도, 확신도, 로짓 크기를 측정한다(H1, H2). 다음으로 각 학생을 "
+        "W8, W6, W4, W3, INT8로 양자화하여 같은 지표를 다시 측정한다(H3). 마지막으로 판독 방식별 보정을 비교하고(H4), "
+        "임계값 재설정과 재사용에서 시스템 정확도와 전송 비율 편차를 평가한다.",
     ),
     (H, "Ⅳ. 실험 결과 및 고찰"),
     (S, "1. 데이터셋 및 실험 환경"),
@@ -619,36 +670,31 @@ BODY = [
     ),
     (
         P,
-        "비교 모델은 증류 없이 학습한 모델(Scratch), 표준 증류 모델(KD), 표준화만 제거한 대조 모델(KD w/o std.), "
-        "Z-score 증류 모델(Z-KD)이다. 대조 모델은 Z-KD와 손실 가중치와 온도가 같고 표준화만 하지 않으므로, 두 모델의 "
-        "차이는 표준화의 효과로 해석할 수 있다. 학습 설정은 {tab:settings}와 같다.",
+        "비교 모델은 Z-score 증류 모델(Z-KD)과 표준화만 제거한 대조 모델(KD w/o std.)이다. 두 모델은 손실 가중치와 "
+        "온도가 같고 표준화 여부만 다르므로, 두 모델의 차이는 표준화의 효과로 해석할 수 있다. 증류하지 않은 모델과 "
+        "표준 증류 모델 대비 Z-KD의 정확도 향상은 원 논문에서 보고되었으므로{sun} 본 논문에서는 다시 비교하지 않는다. "
+        "학습과 양자화 설정은 {tab:settings}와 같다.",
     ),
-    CT(
-        "settings",
-        "Experimental settings",
-        "실험 설정",
-        TAB_SETTINGS_ROWS,
-        [1750, 2672],
-    ),
+    CT("settings", "Experimental settings", "실험 설정", TAB_SETTINGS_ROWS, [1750, 2672]),
     (
         P,
-        "시험 영상 10,000장 중 고정된 5,000장은 온도, τ, p, 임계값을 정하는 보정용 데이터로 쓰고, 나머지 5,000장에서 "
+        "시험 영상 10,000장 중 고정된 5,000장은 온도와 τ, 임계값을 정하는 보정용 데이터로 쓰고, 나머지 5,000장에서 "
         "확신도, 보정, 전송 지표를 평가하였다. 정확도는 10,000장 전체에서 측정하였다. 모든 모델은 3개의 seed로 "
-        "학습하였고, 표와 그림의 값은 세 seed의 평균이며 그림의 오차 막대는 seed 간 표준편차이다. 또한 Z-KD의 α를 "
-        "0.1, 0.5, 1.0으로, base temperature를 1, 2, 3, 4로 바꾸어 평가하였다. QAT 중 증류의 영향을 분리하기 위해, "
-        "Z-KD 모델을 정답 손실만으로 미세 학습한 QAT도 추가하였다.",
+        "학습하였고, 평가에는 마지막 epoch의 가중치를 사용하였다. 표와 그림의 값은 세 seed의 평균이며 그림의 오차 막대는 "
+        "seed 간 표준편차이다.",
     ),
-    (
-        P,
-        "{tab:size}는 교사와 학생 모델의 크기와 연산량으로, 모델 정의에서 계산한 값이다. 학생은 교사보다 파라미터가 "
-        "6.0배, 곱셈-덧셈 연산(MAC)이 6.1배 적다. 학생을 4비트 가중치로 표현하면 크기는 32비트의 13% 수준이 된다.",
+    PT(
+        "{tab:size}는 교사와 학생 모델의 크기, 연산량, CPU 추론 지연 시간이다. 지연 시간은 배치 크기 1에서 50회 "
+        "예열한 뒤 300회 측정한 중앙값이다. 학생은 교사보다 파라미터가 [[pr]]배, 곱셈-덧셈 연산(MAC)이 [[mr]]배 적다. "
+        "INT8 학생의 저장 크기는 32비트 학생의 [[sz]]%이고, 단일 스레드 지연 시간은 32비트 학생보다 [[sp]]배, 교사보다 "
+        "[[tsp]]배 짧았다. 이 지연 시간은 서버 CPU에서 측정한 상대 비교값이며 실제 IoT 기기의 측정값이 아니다.",
     ),
     CT(
         "size",
-        "Size and computation of the teacher and student",
-        "교사와 학생 모델의 크기와 연산량",
+        "Size, computation, and CPU latency of the teacher and student",
+        "교사와 학생 모델의 크기, 연산량, CPU 지연 시간",
         TAB_SIZE_ROWS,
-        [1722, 1350, 1350],
+        [1500, 974, 974, 974],
     ),
     (S, "2. 성능 평가 지표"),
     (
@@ -661,24 +707,16 @@ BODY = [
     (
         P,
         "ECE만으로는 맞은 예측과 틀린 예측이 얼마나 잘 구분되는지 알 수 없으므로{zhu}, 식 {eq:auroc}의 AUROC를 함께 "
-        "보고한다. 협력 추론의 성능은 식 {eq:sysacc}의 시스템 정확도로 평가하였다.",
+        "보고한다. 협력 추론의 성능은 식 {eq:sysacc}의 시스템 정확도와 식 {eq:dev}의 전송 비율 편차로 평가하였다.",
     ),
     E_("auroc"),
-    (
-        P,
-        "양자화가 로짓을 어떻게 바꾸는지는 샘플마다 식 {eq:fit}의 일차식을 맞추어 분석하였다. 식 {eq:eta}의 η는 "
-        "양자화로 생긴 로짓 변화 중 크기와 이동으로 설명되는 비율이다.",
-    ),
-    E_("fit"),
-    E_("eta"),
     (S, "3. 32비트 학생의 확신도"),
-    (
-        P,
-        "{tab:fp32}는 32비트 모델의 결과이고, {fig:reliability}는 학생들의 신뢰도 곡선과 모델별 G이다. Z-KD의 "
-        "정확도는 76.6%로 Scratch, KD, 대조 모델보다 각각 4.1%p, 3.3%p, 2.4%p 높았다. 그러나 평균 확신도는 4.8%에 "
-        "불과하여 G가 −71.8%p였고 ECE는 71.8%에 이르렀다. {fig:reliability}(c)와 같이 표본의 96%가 확신도 0.1 미만 "
-        "구간에 몰렸지만 그 구간의 정확도는 약 76%였다. 반면 KD와 대조 모델의 G는 각각 +1.8%p, +6.4%p로 약한 과신을 "
-        "보였다.",
+    PT(
+        "{tab:fp32}는 32비트 모델의 결과이고, {fig:reliability}는 두 학생의 신뢰도 곡선과 모델별 G, 로짓 "
+        "표준편차이다. Z-KD의 정확도는 [[zacc]]%로 대조 모델([[cacc]]%)보다 [[dacc]]%p 높았다. 그러나 평균 확신도는 "
+        "[[zconf]]%에 불과하여 G가 [[zgap]]%p였고 ECE는 [[zece]]%에 이르렀다. {fig:reliability}(b)와 같이 표본의 "
+        "[[zshare]]%가 확신도 0.1 미만 구간에 몰렸지만 그 구간의 정확도는 약 [[zbacc]]%였다. 반면 대조 모델의 G는 "
+        "[[cgap]]%p로 교사([[tgap]]%p)와 같은 과신 방향이었다.",
     ),
     CT(
         "fp32",
@@ -690,119 +728,63 @@ BODY = [
     F(
         "reliability",
         "fig_reliability.png",
-        "Reliability diagrams of FP32 students (MSP) and the gap G of each model",
-        "32비트 학생의 신뢰도 곡선(MSP)과 모델별 G",
+        "Reliability diagrams of FP32 students (MSP), the gap G, and the logit std. of each model",
+        "32비트 학생의 신뢰도 곡선(MSP)과 모델별 G, 로짓 표준편차",
     ),
-    (
-        P,
-        "대조 모델은 Z-KD와 손실 가중치와 온도가 같고 표준화만 다르므로, 두 모델의 차이는 표준화에서 비롯한다. Z-KD의 "
-        "로짓 표준편차는 0.16으로 대조 모델(3.12)과 교사(3.31)의 약 20분의 1이었다. 따라서 H1은 지지되며, 그 방향은 "
-        "과소 확신이다. 반면 Z-KD의 AUROC는 86.4%로 네 학생 중 가장 높았다. 즉 Z-KD는 맞은 예측과 틀린 예측의 순서는 "
-        "잘 가르지만, 학생이 스스로 정한 로짓 크기에서 나온 확신도의 값은 정확도와 맞지 않는다.",
+    PT(
+        "Z-KD의 로짓 표준편차는 [[zstd]]로 대조 모델([[cstd]])의 약 [[ratio]]분의 1이었고, 교사([[tstd]])와도 크게 "
+        "달랐다. 따라서 H1과 H2는 지지되며, H1의 방향은 과소 확신이다. 이 결과는 증류 항이 로짓 크기 방향으로 기울기를 "
+        "주지 않아 작은 가중치의 정답 손실만 로짓을 키운다는 식 {eq:grad}의 분석과 일치한다. 반면 Z-KD의 AUROC는 "
+        "[[zauroc]]%로 대조 모델([[cauroc]]%)보다 낮지 않았다. 즉 Z-KD는 맞은 예측과 틀린 예측의 순서는 잘 가르지만, "
+        "학생이 스스로 정한 로짓 크기에서 나온 확신도의 값은 정확도와 맞지 않는다.",
     ),
-    (S, "4. 정답 손실 가중치와 온도의 영향"),
-    (
-        P,
-        "{fig:mechanism}는 Z-KD의 정답 손실 가중치 α에 따른 변화이다. α를 0.1에서 0.5, 1.0으로 올리면 로짓 "
-        "표준편차는 0.16에서 0.55, 0.96으로, 평균 확신도는 4.8%에서 18.4%, 38.2%로 증가하였다. ECE는 71.8%에서 "
-        "37.1%로 줄었으나, 정확도는 76.6%에서 75.3%로 낮아졌다. 이 결과는 로짓의 크기를 키우는 힘이 α에 비례한다는 "
-        "식 {eq:grad}의 분석과 일치하므로 H2는 지지된다. 다만 α=1.0에서도 학생의 로짓 표준편차는 교사(3.31)보다 훨씬 "
-        "작았고, α를 키워 보정을 개선하면 Z-score 증류의 정확도 이득이 일부 줄어든다.",
-    ),
-    F(
-        "mechanism",
-        "fig_mechanism.png",
-        "Logit std., mean confidence, and accuracy by cross-entropy weight",
-        "정답 손실 가중치에 따른 로짓 표준편차, 평균 확신도, 정확도",
-    ),
-    (
-        P,
-        "{tab:temp}는 base temperature τ에 따른 결과이다. 정확도는 τ=2에서 가장 높았고 τ에 따라 최대 0.8%p 차이가 "
-        "났다. 반면 평균 확신도의 차이는 0.5%p에 그쳤다. 표준화한 로짓에 적용하는 온도는 학생 로짓의 크기를 정하지 "
-        "않기 때문이다.",
-    ),
-    CT(
-        "temp",
-        "Results of Z-KD by base temperature (FP32)",
-        "Base temperature에 따른 Z-KD 결과 (FP32)",
-        TAB_TEMP_ROWS,
-        [1104, 1104, 1104, 1104],
-    ),
-    (S, "5. 양자화에 따른 정확도와 확신도"),
-    (
-        P,
-        "{tab:quant}는 양자화 결과이다. w8a8에서는 모든 모델의 정확도 감소가 0.4%p 이내였다. w4a8의 PTQ는 Z-KD의 "
-        "정확도를 6.5%p 낮추었으나, QAT는 감소를 1.1%p로 줄였다. w4a4에서는 PTQ의 감소가 18.0%p로 커서, 재학습 없이 "
-        "활성값까지 4비트로 줄이기는 어렵다. Z-KD는 모든 구성에서 정확도가 가장 높게 유지되었다.",
+    (S, "4. 양자화에 따른 정확도와 확신도"),
+    PT(
+        "{tab:quant}는 양자화 결과이다. W8과 W6에서는 두 모델 모두 정확도 감소가 각각 [[w8max]]%p, [[w6max]]%p "
+        "이내였다. W4에서는 Z-KD가 [[zw4]]%p, 대조 모델이 [[cw4]]%p 낮아졌고, W3에서는 각각 [[zw3]]%p와 [[cw3]]%p로 "
+        "크게 낮아졌다. 활성값까지 정수로 바꾼 INT8에서는 Z-KD가 [[zi8]]%p, 대조 모델이 [[ci8]]%p 낮아졌다. Z-KD는 모든 "
+        "구성에서 대조 모델보다 정확도가 높았다.",
     ),
     CT(
         "quant",
         "Accuracy, ECE, and AUROC (%) of quantized models (mean of three seeds)",
         "양자화 모델의 정확도(%), ECE(%), AUROC(%) (3개 seed 평균)",
         TAB_QUANT_ROWS,
-        [900, 520, 1501, 1501],
+        [822, 1800, 1800],
     ),
-    (
-        P,
-        "{fig:bits}는 32비트 대비 G의 변화이다. 모든 모델에서 비트가 낮을수록 G가 양의 방향으로 커졌다. 양자화로 "
-        "정확도는 떨어지지만 확신도는 그만큼 낮아지지 않기 때문이다. PTQ w4a4에서 G의 변화는 KD 8.0%p, 대조 모델 "
-        "10.3%p, Scratch 10.5%p였고, Z-KD가 18.6%p로 가장 컸다. QAT는 같은 구성에서 변화를 1.4~4.0%p로 줄였다. "
+    PT(
+        "{fig:bits}는 32비트 대비 G의 변화이다. 두 모델 모두 비트가 낮을수록 G가 양의 방향으로 커졌다. 양자화로 "
+        "정확도는 떨어지지만 확신도는 그만큼 낮아지지 않기 때문이다. W4에서 G의 변화는 Z-KD [[zgw4]]%p, 대조 모델 "
+        "[[cgw4]]%p였고, W3에서는 각각 [[zgw3]]%p와 [[cgw3]]%p였다. INT8에서는 [[zgi8]]%p와 [[cgi8]]%p였다. "
         "따라서 H3은 지지된다.",
     ),
-    F(
-        "bits",
-        "fig_bits.png",
-        "Change of G from FP32 by bit setting",
-        "비트 구성에 따른 G의 변화(32비트 대비)",
+    F("bits", "fig_bits.png", "Change of G from FP32 by quantization setting", "양자화 구성에 따른 G의 변화(32비트 대비)"),
+    PT(
+        "Z-KD는 G가 음수이므로 양의 방향의 변화는 과소 확신이 줄어드는 것으로 나타났고, ECE도 [[zece]]%(FP32)에서 "
+        "[[zecew3]]%(W3)로 감소하였다. 그러나 이는 보정이 좋아진 것이 아니라, 확신도가 [[zconfw3]]% 안팎에 머문 채 "
+        "정확도가 떨어져 둘의 간격이 줄었기 때문이다. 따라서 ECE 하나만으로 양자화 전후의 신뢰도를 비교하면 잘못 판단할 "
+        "수 있으며, G의 부호와 정확도를 함께 보아야 한다.",
     ),
-    (
-        P,
-        "Z-KD는 G가 음수이므로 양의 방향의 변화는 과소 확신이 줄어드는 것으로 나타났고, ECE도 71.8%(FP32)에서 "
-        "53.2%(w4a4 PTQ)로 감소하였다. 그러나 이는 보정이 좋아진 것이 아니라, 확신도가 5% 안팎에 머문 채 정확도가 "
-        "떨어져 둘의 간격이 줄었기 때문이다. 따라서 ECE 하나만으로 양자화 전후의 신뢰도를 비교하면 잘못 판단할 수 "
-        "있으며, G의 부호와 정확도를 함께 보아야 한다. AUROC는 모든 모델에서 비트가 낮을수록 감소하였다.",
-    ),
-    (
-        P,
-        "QAT에서 증류 손실 없이 정답 손실만 사용하면 Z-KD의 정확도는 w4a8에서 74.4%, w4a4에서 71.1%로, 증류를 "
-        "유지한 경우(75.5%, 73.0%)보다 낮았다. 즉 저비트 QAT에서도 교사의 증류 신호는 정확도 회복에 도움이 된다.",
-    ),
-    (S, "6. 양자화에 따른 로짓 변화의 분해"),
-    (
-        P,
-        "{tab:affine}은 QAT 모델의 로짓 변화를 식 {eq:fit}, {eq:eta}로 분해한 결과이다. 비트가 낮아질수록 a의 평균이 "
-        "1에서 멀어지고 샘플 간 편차가 커졌다. Z-KD는 w4a8에서 a의 평균이 1.18, 표준편차가 0.15였고, 로짓 변화의 57%가 "
-        "크기와 이동으로 설명되었다. 이 비율은 표준 KD의 해당 값(31%)보다 크다. 또한 Z-KD의 a는 샘플 간 표준편차가 "
-        "KD(0.06)보다 커서, 모든 샘플에 같은 온도를 쓰는 온도 보정으로는 크기 변화를 함께 제거하기 어렵다.",
-    ),
-    CT(
-        "affine",
-        "Per-sample affine decomposition of logit change (QAT)",
-        "샘플별 일차식으로 분해한 로짓 변화 (QAT)",
-        TAB_AFFINE_ROWS,
-        [800, 700, 730, 700, 750, 742],
-    ),
-    (S, "7. 판독 방식에 따른 보정"),
-    (
-        P,
-        "{tab:readout}은 판독 매개변수를 각 모델의 보정용 데이터에서 다시 정한 뒤의 ECE이다. Z-KD의 ECE는 MSP에서 "
-        "71.8%였으나 온도 보정으로 3.6%, 표준화 판독으로 1.4%까지 낮아졌다. w4a8 QAT에서는 각각 4.4%와 1.8%, w4a4 "
-        "QAT에서는 6.1%와 2.6%였다. 따라서 Z-KD의 큰 ECE는 대부분 확신도의 크기에서 비롯하며, 판독 단계에서 줄일 수 "
-        "있다.",
+    (S, "5. 판독 방식에 따른 보정"),
+    PT(
+        "{tab:readout}은 판독 매개변수를 각 모델의 보정용 데이터에서 다시 정한 뒤의 ECE이다. 32비트 Z-KD의 ECE는 "
+        "MSP에서 [[zece]]%였으나 온도 보정으로 [[zts]]%, 표준화 판독으로 [[zstdr]]%까지 낮아졌다. W4에서는 각각 "
+        "[[ztsw4]]%와 [[zstdw4]]%, INT8에서는 [[ztsi8]]%와 [[zstdi8]]%였다. 반면 대조 모델은 32비트에서 온도 보정이 "
+        "[[cts]]%, 표준화 판독이 [[cstdr]]%로 온도 보정의 ECE가 더 작았다.",
     ),
     CT(
         "readout",
-        "ECE (%) by readout after re-fitting and the gain Δ_ECE (%p) (QAT)",
-        "판독 매개변수를 다시 정한 뒤의 판독 방식별 ECE(%)와 이득 Δ_ECE(%p) (QAT)",
+        "ECE (%) by readout after re-fitting and the gain Δ_ECE (%p)",
+        "판독 매개변수를 다시 정한 뒤의 판독 방식별 ECE(%)와 이득 Δ_ECE(%p)",
         TAB_READOUT_ROWS,
         [1000, 620, 700, 760, 640, 702],
     ),
-    (
-        P,
-        "{fig:readout}는 온도 보정 대비 표준화 판독의 ECE 이득이다. Z-KD의 이득은 FP32에서 2.2%p, w4a8에서 2.6%p, "
-        "w4a4에서 3.5%p로 비트가 낮을수록 커졌다. 반면 KD와 대조 모델에서는 이득이 −1.8~−1.4%p로, 온도 보정이 표준화 "
-        "판독보다 보정이 좋았다. 즉 표준화 판독의 이점은 학습에 표준화를 쓴 Z-KD에서만 나타났으므로 H4와 H5는 "
-        "지지된다. AUROC는 판독 방식에 따른 차이가 0.5%p 이내였다.",
+    PT(
+        "{fig:readout}는 온도 보정 대비 표준화 판독의 ECE 이득이다. Z-KD의 이득은 모든 구성에서 [[zadvmin]]~"
+        "[[zadvmax]]%p였고, 대조 모델에서는 [[cadvmin]]~[[cadvmax]]%p였다. 즉 표준화 판독의 이점은 학습에 표준화를 쓴 "
+        "Z-KD에서 나타났고 양자화 후에도 유지되었으므로 H4는 지지된다. 하나의 온도를 모든 샘플에 쓰는 온도 보정은 "
+        "샘플마다 다른 로짓 크기를 맞추지 못하지만, 표준화 판독은 식 {eq:affine}과 같이 샘플마다 크기와 이동을 제거하기 "
+        "때문으로 해석된다.",
     ),
     F(
         "readout",
@@ -810,88 +792,64 @@ BODY = [
         "ECE gain of the standardized readout over temperature scaling",
         "온도 보정 대비 표준화 판독의 ECE 이득",
     ),
-    (S, "8. 전송 판단"),
-    (
-        P,
-        "{fig:offload}는 모델마다 보정용 데이터에서 임계값을 정했을 때 전송 비율에 따른 시스템 정확도이며, 확신도는 "
-        "MSP로 읽었다. 서버의 교사 단독 정확도는 79.4%이다. 확신도가 낮은 입력부터 서버로 보내면 모든 모델에서 시스템 "
-        "정확도가 빠르게 올라 전송 비율 40~56% 부근에서 최대가 되었다. Z-KD는 32비트에서 입력의 10%만 보내도 교사 "
-        "단독 정확도에 도달하였으나, KD는 약 23%를 보내야 했다.",
+    (S, "6. 전송 판단"),
+    PT(
+        "{fig:offload}는 모델마다 임계값을 재설정했을 때 전송 비율에 따른 시스템 정확도이며, 확신도는 MSP로 읽었다. "
+        "서버의 교사 단독 정확도는 [[tacc]]%이다. 확신도가 낮은 입력부터 서버로 보내면 두 모델 모두 시스템 정확도가 "
+        "빠르게 올랐다. {tab:offload}와 같이 r*=20%에서 Z-KD의 시스템 정확도는 32비트에서 [[zoff]]%, W4에서 "
+        "[[zoffw4]]%, INT8에서 [[zoffi8]]%로, 대조 모델(32비트 [[coff]]%, W4 [[coffw4]]%)보다 높았다. 이 방식에서는 "
+        "확신도의 순서만 전송 대상을 정하므로, 보정 오차가 큰 Z-KD도 정답 구분력이 높으면 전송 판단에 유용하다.",
     ),
     F(
         "offload",
         "fig_offload.png",
-        "System accuracy by offloading ratio (thresholds fitted per model, MSP)",
-        "전송 비율에 따른 시스템 정확도(모델별 임계값, MSP)",
-    ),
-    (
-        P,
-        "{tab:offload}는 r*=20%의 시스템 정확도이다. Z-KD는 FP32에서 81.0%, w4a8에서 80.2%, w4a4에서 78.7%로 모든 "
-        "구성에서 가장 높았다. r*=10%와 30%에서도 순서는 같았다(FP32의 Z-KD 79.5%, 81.7%, KD 76.8%, 80.4%). 이 "
-        "결과는 보정 오차가 매우 큰 Z-KD도 임계값을 모델마다 정하면 전송 판단에 유용하다는 것을 보여준다. 이 방식에서는 "
-        "확신도의 순서만 전송 대상을 정하기 때문이다. 반대로 확신도의 값을 확률로 해석하는 규칙, 예를 들어 확신도 0.5 "
-        "미만을 전송하는 절대 기준을 쓰면, Z-KD의 MSP에서는 거의 모든 입력이 서버로 보내진다.",
+        "System accuracy by offloading ratio (thresholds re-fitted per model, MSP)",
+        "전송 비율에 따른 시스템 정확도(모델별 임계값 재설정, MSP)",
     ),
     CT(
         "offload",
-        "System accuracy (%) with thresholds fitted per model (MSP, QAT, r*=20%)",
-        "모델별로 임계값을 정한 경우의 시스템 정확도(%) (MSP, QAT, r*=20%)",
+        "System accuracy (%) with thresholds re-fitted per model (MSP, r*=20%)",
+        "모델별로 임계값을 재설정한 경우의 시스템 정확도(%) (MSP, r*=20%)",
         TAB_OFFLOAD_ROWS,
-        [1222, 800, 800, 800, 800],
+        [1122, 550, 550, 550, 550, 550, 550],
     ),
-    (S, "9. 기존 방법과의 비교"),
-    (
-        P,
-        "{tab:compare}은 Z-KD 학생에 기존의 확신도 판독 방법과 표준화 판독을 적용한 결과이다. 표준화 판독은 널리 쓰이는 "
-        "온도 보정{guo}보다 ECE를 32비트에서 3.6%에서 1.4%로, w4a8에서 4.4%에서 1.8%로 낮추었다. pNorm{cattelan}은 "
-        "확률이 아니므로 ECE를 계산하지 않았고, AUROC는 표준화 판독과 0.1%p 이내로 같았다. 표준화 판독은 p를 고르는 "
-        "단계 없이 학습 때 쓴 연산을 그대로 사용하므로, 기기에 추가되는 계산이 학습 과정과 일치한다. 한편 Z-KD는 표준 "
-        "증류 학생보다 32비트 정확도가 3.3%p 높았고, r*=20%의 시스템 정확도도 모든 비트 구성에서 가장 높았다"
-        "({tab:offload}). 즉 표준화 판독을 함께 쓰면 Z-score 증류의 정확도 이득을 유지하면서 보정된 확신도를 얻을 수 "
-        "있다.",
+    PT(
+        "{tab:reuse}는 32비트에서 정한 판독 매개변수와 임계값을 양자화 모델에 재사용했을 때의 전송 비율 편차이다. "
+        "W4에서 Z-KD의 편차는 MSP [[zrmsp]]%p, 온도 보정 [[zrts]]%p, 표준화 판독 [[zrstd]]%p였다. 대조 모델에서는 "
+        "온도 보정 [[crts]]%p, 표준화 판독 [[crstd]]%p로 판독 방식에 따른 차이가 작았다. 즉 Z-KD를 양자화하여 다시 "
+        "배포할 때 임계값을 재설정할 수 없다면, 표준화 판독이 통신 예산을 지키는 데 유리하다.",
     ),
     CT(
-        "compare",
-        "Comparison of readouts for the Z-KD student: ECE / AUROC (%)",
-        "Z-KD 학생에 대한 판독 방식 비교: ECE(%) / AUROC(%)",
-        TAB_COMPARE_ROWS,
-        [1500, 1461, 1461],
+        "reuse",
+        "Offloading ratio deviation δ (%p) with the reused FP32 threshold (r*=20%)",
+        "32비트 임계값을 재사용한 경우의 전송 비율 편차 δ(%p) (r*=20%)",
+        TAB_REUSE_ROWS,
+        [1000, 900, 840, 840, 842],
     ),
-    (S, "10. 종합 고찰"),
+    (S, "7. 종합 고찰"),
     (
         P,
-        "실험 결과를 종합하면, Z-score 증류 학생은 32비트와 양자화 구성 모두에서 정확도와 정답 구분력이 가장 높았지만, "
-        "학생이 스스로 정한 로짓 크기에서 나온 softmax 확신도는 정확도보다 크게 낮았다. 양자화는 모든 학생의 G를 양의 "
-        "방향으로 바꾸었고, 그 변화는 비트가 낮을수록, 그리고 Z-score 증류 학생에서 컸다. 학습 때와 같이 로짓을 "
-        "표준화하여 확신도를 읽으면 이 학생의 보정 오차는 양자화 후에도 낮게 유지되었다.",
-    ),
-    (
-        P,
-        "이 결과는 두 가지 측면에서 해석할 수 있다. 첫째, Z-score 증류의 증류 항은 로짓 크기 방향으로 기울기를 주지 "
-        "않으므로, 학생 로짓의 크기는 가중치가 작은 정답 손실과 가중치 감쇠에 의해 정해진다. α를 키우면 로짓 "
-        "표준편차와 평균 확신도가 함께 증가한 {fig:mechanism}의 결과는 이 분석과 일치한다. 둘째, 양자화는 로짓에 "
-        "샘플마다 다른 크기와 이동의 변화를 더하는데, Z-score 증류 학생에서는 이 성분의 비중과 샘플 간 편차가 표준 증류 "
-        "학생보다 컸다({tab:affine}). 하나의 온도를 쓰는 온도 보정은 샘플마다 다른 크기 변화를 제거하지 못하지만, "
-        "표준화 판독은 식 {eq:affine}과 같이 샘플마다 크기와 이동을 제거한다. 표준화 판독의 이득이 Z-score 증류 "
-        "학생에서만, 그리고 비트가 낮을수록 크게 나타난 것은 이 차이로 해석된다.",
+        "실험 결과를 종합하면, Z-score 증류 학생은 32비트와 양자화 구성 모두에서 대조 학생보다 정확도가 높았지만, "
+        "학생이 스스로 정한 로짓 크기에서 나온 softmax 확신도는 정확도보다 크게 낮았다. 양자화는 두 학생의 G를 양의 "
+        "방향으로 바꾸었고 그 변화는 비트가 낮을수록 컸다. 학습 때와 같이 로짓을 표준화하여 확신도를 읽으면 Z-score 증류 "
+        "학생의 보정 오차는 양자화 후에도 낮게 유지되었다.",
     ),
     (
         P,
         "이로부터 다음과 같은 배포 지침을 얻을 수 있다. 첫째, Z-score 증류 학생의 softmax 값을 그대로 정답 확률로 "
-        "해석하면 안 된다. 둘째, 확신도를 확률로 해석해야 하는 경우에는 학습 때와 같이 표준화한 로짓에서 확신도를 읽는 "
-        "것이 온도 보정보다 유리하다. 셋째, 압축 후 신뢰도를 점검할 때는 ECE만 보지 말고 G의 부호, 정확도, AUROC를 함께 "
-        "확인해야 한다. 반대로 운영자가 모델마다 전송 비율에 맞추어 임계값을 정한다면 전송 대상은 확신도의 순서로만 "
-        "정해지므로, 보정 상태와 관계없이 Z-score 증류 학생의 높은 정답 구분력을 활용할 수 있다.",
+        "해석하면 안 된다. 둘째, 확신도를 확률로 해석하거나 32비트에서 정한 임계값을 재사용해야 하는 경우에는 학습 때와 "
+        "같이 표준화한 로짓에서 확신도를 읽는 것이 온도 보정보다 유리하다. 셋째, 압축 후 신뢰도를 점검할 때는 ECE만 보지 "
+        "말고 G의 부호, 정확도, AUROC를 함께 확인해야 한다. 반대로 운영자가 모델마다 임계값을 재설정한다면 전송 대상은 "
+        "확신도의 순서로만 정해지므로, 보정 상태와 관계없이 Z-score 증류 학생의 높은 정확도를 활용할 수 있다.",
     ),
     (
         P,
         "다만 본 논문은 교사-학생 한 쌍과 CIFAR-100 한 데이터셋으로 분석하였으므로, 다른 구조와 데이터셋에서 같은 "
         "크기의 효과가 나타나는지는 추가 검증이 필요하다. 가설의 판정은 3개의 seed에 기반하므로 통계적 유의성 검정을 "
-        "대신하지 않으며, 가중치 감쇠가 로짓 크기에 주는 영향은 수식으로만 다루었다. 또한 보정용 데이터는 시험 "
-        "데이터에서 분리하였고, 양자화는 32비트 연산으로 모의하였으므로 정수 연산 장치의 반올림 방식과 다를 수 있다. "
-        "서버 모델은 항상 사용할 수 있다고 가정하였으며, 무선 채널의 손실과 지연, 실제 기기에서의 추론 지연과 에너지 "
-        "소비, 표준화 판독에 드는 추가 연산 비용은 측정하지 않았다. 이러한 분석은 결과의 일반성과 실용성을 검증하기 "
-        "위한 후속 과제로 남는다.",
+        "대신하지 않는다. 정답 손실 가중치 α와 base temperature를 바꾸는 실험, 활성값을 4비트 이하로 줄이는 양자화와 "
+        "양자화 인식 학습은 수행하지 않았으며, 가중치 감쇠가 로짓 크기에 주는 영향은 수식으로만 다루었다. 보정용 데이터는 "
+        "시험 데이터에서 분리하였다. 지연 시간은 서버 CPU에서 측정하였고, 서버 모델은 항상 사용할 수 있다고 "
+        "가정하였으며, 무선 채널의 손실과 지연, 실제 기기의 에너지 소비는 측정하지 않았다.",
     ),
     (H, "Ⅴ. 결   론"),
     (
@@ -899,28 +857,25 @@ BODY = [
         "본 논문은 Z-score 로짓 표준화 지식 증류의 손실이 학생 로짓의 크기와 이동을 제약하지 않는다는 성질에서 출발하여, "
         "교사가 로짓 크기를 정해 주지 않을 때 학생이 스스로 정한 확신도를 신뢰할 수 있는지, 그 신뢰가 양자화 뒤에도 "
         "유지되는지를 분석하였다. 먼저 로짓 크기 방향의 기울기가 정답 손실에서만 나온다는 것을 수식으로 보였고, 이어서 "
-        "학생을 PTQ와 QAT로 8비트와 4비트까지 양자화하며 확신도, 보정, 전송 판단을 평가하였다.",
+        "표준화 여부만 다른 두 학생을 가중치 PTQ와 정수 연산 INT8로 양자화하며 확신도, 보정, 전송 판단을 평가하였다.",
+    ),
+    PT(
+        "CIFAR-100 실험에서 Z-score 증류 학생은 [[zacc]]%의 정확도로 대조 학생보다 [[dacc]]%p 높았지만, 평균 "
+        "확신도가 [[zconf]]%인 심한 과소 확신을 보였고 로짓 표준편차는 대조 학생의 약 [[ratio]]분의 1이었다. 이 결과는 "
+        "로짓 크기가 정답 손실에 의해 정해진다는 분석과 일치한다.",
+    ),
+    PT(
+        "양자화는 비트가 낮을수록 확신도와 정확도의 차이를 크게 바꾸었다. 학습 때와 같이 로짓을 표준화하여 확신도를 "
+        "읽으면 Z-score 증류 학생의 ECE는 32비트에서 [[zstdr]]%로 온도 보정([[zts]]%)보다 낮았고, 이 이득은 양자화 "
+        "후에도 유지되었다. 또한 32비트 임계값을 재사용할 때 표준화 판독은 전송 비율 편차를 줄였다. 따라서 Z-score 증류 "
+        "학생을 압축하여 협력 추론에 사용할 때는 표준화한 로짓에서 확신도를 읽고, 압축 후 확신도와 정확도의 차이를 다시 "
+        "확인하는 것이 바람직하다.",
     ),
     (
         P,
-        "CIFAR-100 실험에서 Z-score 증류 학생은 76.6%의 정확도와 86.4%의 AUROC로 비교 모델 중 가장 높은 성능을 "
-        "보였지만, 평균 확신도가 4.8%인 심한 과소 확신을 보였다. 정답 손실 가중치를 0.1에서 1.0으로 키우면 평균 "
-        "확신도가 38.2%까지 증가하여, 로짓 크기가 정답 손실에 의해 정해진다는 분석을 뒷받침하였다.",
-    ),
-    (
-        P,
-        "양자화는 비트가 낮을수록 확신도와 정확도의 차이를 크게 바꾸었고, PTQ w4a4에서 그 변화는 Z-score 증류 학생에서 "
-        "18.6%p로 가장 컸다. 학습 때와 같이 로짓을 표준화하여 확신도를 읽으면 이 학생의 ECE는 w4a8 QAT에서 1.8%로 온도 "
-        "보정(4.4%)보다 낮았으며, 이 이득은 표준 증류 학생에서는 나타나지 않았다. 따라서 Z-score 증류 학생을 압축하여 "
-        "협력 추론에 사용할 때는 표준화한 로짓에서 확신도를 읽고, 압축 후 확신도와 정확도의 차이를 다시 확인하는 것이 "
-        "바람직하다.",
-    ),
-    (
-        P,
-        "향후 연구에서는 (1) 다른 데이터셋과 교사-학생 구조에서 같은 효과가 나타나는지 검증하고, (2) 실제 정수 연산 "
-        "하드웨어에서 추론 지연, 에너지 소비, 표준화 판독의 연산 비용을 측정하며, (3) 무선 채널의 손실과 지연을 포함한 "
-        "협력 추론 환경에서 전송 정책을 평가하고, (4) 가중치 감쇠를 포함한 로짓 크기의 결정 요인을 실험으로 분리하여 "
-        "정확도와 보정을 함께 확보하는 증류 방법으로 확장할 계획이다.",
+        "향후 연구에서는 (1) 다른 데이터셋과 교사-학생 구조에서 같은 효과가 나타나는지 검증하고, (2) 정답 손실 가중치를 "
+        "바꾸어 로짓 크기의 결정 요인을 실험으로 분리하며, (3) 활성값 저비트 양자화와 양자화 인식 학습으로 분석을 "
+        "넓히고, (4) 실제 IoT 기기에서 추론 지연, 에너지 소비, 무선 채널을 포함한 협력 추론 환경을 평가할 계획이다.",
     ),
 ]
 
